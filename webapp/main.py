@@ -442,7 +442,7 @@ def create_app(
     @app.get("/api/report", responses=LIMITED_RESPONSES)
     def report(verdict: Expensive) -> dict[str, Any]:
         """Stands in for a slow, expensive endpoint: each call counts as 5 requests."""
-        return {"message": "report ready", "cost": EXPENSIVE_WEIGHT}
+        return {"message": "report ready", "cost": EXPENSIVE_WEIGHT, "limits": limits_body(verdict)}
 
     return app
 
