@@ -299,7 +299,12 @@ def create_app(
             # How long the limit check took, visible in browser dev tools. This is how the
             # Redis round trip was measured in production (see docs/LOAD_TEST.md).
             elapsed_ms = (time.perf_counter() - started) * 1000
-            headers["Server-Timing"] = f"ratelimit;dur={elapsed_ms:.2f}"
+            timing = f"ratelimit;dur={elapsed_ms:.2f}"
+            if verdict.degraded:
+                # Decided by the in-memory fallback, or let through because the store
+                # was down. Visible in dev tools, so "why wasn't I limited?" has an answer.
+                timing += ';desc="degraded"'
+            headers["Server-Timing"] = timing
             service.metrics.observe_latency(elapsed_ms)
             if not verdict.allowed:
                 binding = verdict.binding

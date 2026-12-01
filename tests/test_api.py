@@ -225,3 +225,7 @@ def test_invalid_user_header_is_a_problem_document() -> None:
     body = response.json()
     assert body["type"] == "/problems/invalid-user-id" and body["status"] == 400
     assert "X-User-Id must be" in body["detail"]
+
+
+def test_normal_decisions_are_not_marked_degraded() -> None:
+    assert "degraded" not in client().get("/api/hello").headers["Server-Timing"]

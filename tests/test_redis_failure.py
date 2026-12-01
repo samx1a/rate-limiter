@@ -176,3 +176,10 @@ def test_an_unreachable_host_fails_within_one_timeout() -> None:
         bucket.hit("k")
     assert time.monotonic() - started < 0.6
     assert client.connection_pool.connection_kwargs["retry"].get_retries() == 0
+
+
+def test_degraded_decisions_say_so_in_server_timing() -> None:
+    c = TestClient(create_app(settings(fail_open=False, local_fallback=True)))
+    response = c.get("/api/hello", headers={"x-user-id": "alice"})
+    assert response.status_code == 200
+    assert response.headers["Server-Timing"].endswith(';desc="degraded"')

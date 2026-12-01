@@ -183,7 +183,7 @@
       cell(String(res.status), "code " + (res.ok ? "ok" : "no")),
       cell(h("RateLimit-Remaining") ?? "–"), cell(h("RateLimit-Reset") ?? "–"),
       cell(h("Retry-After") ? h("Retry-After") + " s" : "–"), cell(ms + " ms"),
-      cell(check ? check[1] + " ms" : "–"));
+      cell(check ? check[1] + " ms" + (/desc="degraded"/.test(h("Server-Timing") || "") ? " (fallback)" : "") : "–"));
     $("log").prepend(tr);
   }
 
