@@ -121,3 +121,59 @@ def test_token_bucket_with_a_real_clock_stays_within_its_rate() -> None:
         t.join()
     elapsed = time.monotonic() - started
     assert admitted <= capacity + rate * elapsed + 1
+
+
+def test_metrics_lose_no_counts_under_contention() -> None:
+    from ratelimit.metrics import Metrics
+
+    metrics = Metrics()
+    barrier = threading.Barrier(THREADS)
+
+    def worker() -> None:
+        barrier.wait()
+        for i in range(HITS_PER_THREAD):
+            metrics.inc("hits_total", policy="ip")
+            metrics.observe_latency(i % 7)
+
+    threads = [threading.Thread(target=worker) for _ in range(THREADS)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert metrics.value("hits_total", policy="ip") == THREADS * HITS_PER_THREAD
+    assert f"ratelimit_check_duration_ms_count {THREADS * HITS_PER_THREAD}" in metrics.render()
+
+
+def test_the_whole_service_is_thread_safe() -> None:
+    """Two policies, one hot user behind one IP, 32 threads: exactly the user limit gets
+    through, the IP limit is charged exactly that much, and the metrics add up."""
+    from ratelimit.service import Identity, Policy, RateLimitService, Scope
+
+    clock = FakeClock()
+    service = RateLimitService(
+        [
+            Policy("ip", Scope.IP, TokenBucket(10_000, 1.0, clock), period=1),
+            Policy("user", Scope.USER, TokenBucket(LIMIT, 1.0, clock), period=1),
+        ]
+    )
+    who = Identity(ip="203.0.113.1", user="hot")
+    barrier = threading.Barrier(THREADS)
+    admitted = [0] * THREADS
+
+    def worker(n: int) -> None:
+        barrier.wait()
+        for _ in range(HITS_PER_THREAD):
+            if service.check(who).allowed:
+                admitted[n] += 1
+
+    threads = [threading.Thread(target=worker, args=(n,)) for n in range(THREADS)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    total = THREADS * HITS_PER_THREAD
+    m = service.metrics
+    assert sum(admitted) == LIMIT
+    assert m.value("ratelimit_decisions_total", policy="user", result="allowed") == LIMIT
+    assert m.value("ratelimit_decisions_total", policy="user", result="blocked") == total - LIMIT
+    assert m.value("ratelimit_decisions_total", policy="ip", result="allowed") == total
