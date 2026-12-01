@@ -46,12 +46,14 @@ def test_demo_page_and_simulate_route() -> None:
 def test_demo_page_csp_allows_exactly_its_own_script() -> None:
     import base64
     import hashlib
-    import re
 
     c = TestClient(create_app(Settings()))
     page = c.get("/")
     csp = page.headers["Content-Security-Policy"]
-    (script,) = re.findall(r"<script>(.*?)</script>", page.text, flags=re.DOTALL)
+    # Cut the script out by hand, independently of the parser the app uses.
+    start = page.text.index("<script>") + len("<script>")
+    script = page.text[start : page.text.index("</script>", start)]
+    assert page.text.count("<script") == 1
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     assert f"script-src 'sha256-{digest}'" in csp
     assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
@@ -71,3 +73,13 @@ def test_simulate_is_cacheable() -> None:
     response = c.get("/api/simulate")
     assert "s-maxage=" in response.headers["Cache-Control"]
     assert simulate(Scenario.STEADY) is simulate(Scenario.STEADY)  # computed once
+
+
+def test_inline_script_finder_handles_what_a_regex_would_miss() -> None:
+    from webapp.main import inline_scripts
+
+    html = (
+        '<script>a()</script><script type="module">b()</script >'
+        '<SCRIPT>c()</SCRIPT><script src="/x.js"></script><p>not <b>code</b></p>'
+    )
+    assert inline_scripts(html) == ["a()", "b()", "c()"]  # external scripts skipped

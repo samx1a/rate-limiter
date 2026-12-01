@@ -58,7 +58,12 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# S: security checks (from Bandit). Tests are allowed plain asserts and non-crypto
+# randomness; the app code isn't, since asserts vanish under python -O.
+"tests/*" = ["S101", "S105", "S106", "S311"]  # plus fake tokens in fixtures
 
 [tool.mypy]
 python_version = "3.11"

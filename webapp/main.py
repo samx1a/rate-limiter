@@ -9,10 +9,10 @@ import hashlib
 import hmac
 import logging
 import math
-import re
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -113,10 +113,44 @@ LIMITED_RESPONSES: dict[int | str, dict[str, Any]] = {
 DEMO_PAGE = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
 
+class _InlineScripts(HTMLParser):
+    """Collects the text of every inline <script> (ones without src=).
+
+    A real HTML parser rather than a regex: a regex like <script>(.*?)</script> misses
+    <script type="module">, </script > and friends (CodeQL flags exactly that). Here a
+    missed script would only get blocked by the CSP, but it should still be right.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.scripts: list[str] = []
+        self._current: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script" and not any(name == "src" for name, _ in attrs):
+            self._current = []
+
+    def handle_data(self, data: str) -> None:
+        if self._current is not None:
+            self._current.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script" and self._current is not None:
+            self.scripts.append("".join(self._current))
+            self._current = None
+
+
+def inline_scripts(html: str) -> list[str]:
+    parser = _InlineScripts()
+    parser.feed(html)
+    parser.close()
+    return parser.scripts
+
+
 def _script_hashes(html: str) -> str:
     """CSP hashes of the page's inline scripts, so the policy can allow exactly those
     scripts and nothing an attacker manages to inject."""
-    scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
+    scripts = inline_scripts(html)
     digests = (base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in scripts)
     return " ".join(f"'sha256-{d}'" for d in digests)
 
@@ -139,10 +173,9 @@ SECURITY_HEADERS = {
 }
 
 
-def redis_client(settings: Settings) -> redis.Redis | None:
-    if settings.backend is not Backend.REDIS:
-        return None
-    assert settings.redis_url  # checked in Settings
+def redis_client(settings: Settings) -> redis.Redis:
+    if not settings.redis_url:  # Settings checks this too; an assert would vanish under -O
+        raise ValueError("the Redis backend needs REDIS_URL")
     return connect(
         settings.redis_url,
         timeout=settings.redis_timeout,
@@ -160,7 +193,6 @@ def build_service(
 
     if settings.backend is Backend.REDIS:
         client = client or redis_client(settings)
-        assert client is not None
         # One breaker for the one Redis: if it's down for the IP check, it's down for
         # the user check too.
         breaker = breaker or CircuitBreaker(settings.breaker_threshold, settings.breaker_cooldown)
@@ -232,8 +264,8 @@ def create_app(
     client = None
     breaker = None
     if service is None:
-        client = redis_client(settings)
-        if client is not None:
+        if settings.backend is Backend.REDIS:
+            client = redis_client(settings)
             breaker = CircuitBreaker(settings.breaker_threshold, settings.breaker_cooldown)
         service = build_service(settings, client, breaker)
     if breaker is not None:

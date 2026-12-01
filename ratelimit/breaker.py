@@ -58,10 +58,10 @@ class CircuitBreaker:
     def retry_after(self) -> float:
         """Seconds until the next trial call is allowed; 0 unless the breaker is open."""
         with self._lock:
-            if self._state() is not BreakerState.OPEN:
+            opened = self._opened_at
+            if opened is None:
                 return 0.0
-            assert self._opened_at is not None
-            return self._cooldown - (self._clock.now() - self._opened_at)
+            return max(0.0, self._cooldown - (self._clock.now() - opened))
 
     def allow(self) -> bool:
         """May the caller try the store now? A True in half-open state is the one

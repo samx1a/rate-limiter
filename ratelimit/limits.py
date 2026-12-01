@@ -28,7 +28,7 @@ class Algorithm(StrEnum):
     FIXED_WINDOW = "fixed_window"
     SLIDING_WINDOW = "sliding_window"
     SLIDING_COUNTER = "sliding_counter"
-    TOKEN_BUCKET = "token_bucket"
+    TOKEN_BUCKET = "token_bucket"  # noqa: S105 - an algorithm name, not a password
 
 
 @dataclass(frozen=True, slots=True)

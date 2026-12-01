@@ -103,7 +103,7 @@ class UserPicker:
             raise ValueError("users must be >= 1")
         self._users = users
         self._skew = skew
-        self._rng = random.Random(seed)
+        self._rng = random.Random(seed)  # noqa: S311 - picking load test users, not secrets
         weights = [1 / (k + 1) ** skew for k in range(users)]
         self._cumulative = list(itertools.accumulate(weights))
 
