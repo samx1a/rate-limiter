@@ -242,9 +242,17 @@ def create_app(
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next: Any) -> Any:
-        response = await call_next(request)
+        # A request id ties this request's log lines together and lets a user quote it
+        # in a bug report. A load balancer may already have set one; keep it if so.
+        rid = logs.pick_request_id(request.headers.get("x-request-id"))
+        token = logs.request_id.set(rid)
+        try:
+            response = await call_next(request)
+        finally:
+            logs.request_id.reset(token)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
+        response.headers["X-Request-ID"] = rid
         return response
 
     app.state.settings = settings

@@ -18,7 +18,32 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import uuid
+from contextvars import ContextVar
 from datetime import UTC, datetime
+
+# The current request's id, so every log line during that request can carry it.
+request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+# Accept the caller's id only if it looks like an id: no newlines or quotes that could
+# forge log lines, and short enough not to bloat every line.
+_VALID_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def pick_request_id(incoming: str | None) -> str:
+    if incoming and _VALID_ID.fullmatch(incoming):
+        return incoming
+    return uuid.uuid4().hex
+
+
+class RequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        current = request_id.get()
+        if current is not None and not hasattr(record, "request_id"):
+            record.request_id = current
+        return True
+
 
 # Attributes every LogRecord has; anything else came from extra={...}.
 _STANDARD = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
@@ -44,6 +69,7 @@ def configure(fmt: str = "text", level: str = "INFO") -> None:
     """Set up the root handler once. Safe to call again (replaces our handler)."""
     handler = logging.StreamHandler()
     handler.set_name("ratelimit")
+    handler.addFilter(RequestIdFilter())
     if fmt == "json":
         handler.setFormatter(JsonFormatter())
     else:
