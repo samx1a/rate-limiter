@@ -32,6 +32,9 @@ class Backend(StrEnum):
     REDIS = "redis"  # many servers: shared state, atomic Lua scripts
 
 
+LOG_FORMATS = ("text", "json")
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
 DEFAULT_IP_LIMIT = LimitSpec(60, 60)  # 60 per minute per IP
 DEFAULT_USER_LIMIT = LimitSpec(10, 10)  # 10 per 10 seconds per user
 
@@ -73,6 +76,8 @@ class Settings:
     # If set, /api/metrics needs "Authorization: Bearer <token>". Unset: public.
     metrics_token: str | None = field(default=None, repr=False)  # keep it out of logs
     fail_open: bool = True
+    log_format: str = "text"  # "text" or "json" (one JSON object per line)
+    log_level: str = "INFO"
 
     def __post_init__(self) -> None:
         if self.backend is Backend.REDIS and not self.redis_url:
@@ -81,6 +86,8 @@ class Settings:
             raise ValueError("the naive counter has no Redis version")
         if self.redis_timeout <= 0:
             raise ValueError("redis_timeout must be > 0 seconds")
+        if self.log_format not in LOG_FORMATS or self.log_level not in LOG_LEVELS:
+            raise ValueError(f"log_format must be one of {LOG_FORMATS}, level one of {LOG_LEVELS}")
         if self.breaker_threshold < 1 or self.breaker_cooldown <= 0:
             raise ValueError("breaker_threshold must be >= 1 and breaker_cooldown > 0")
 
@@ -141,6 +148,8 @@ class Settings:
                 local_fallback=read("LOCAL_FALLBACK", _flag, defaults.local_fallback),
                 metrics_token=env.get("METRICS_TOKEN") or None,
                 fail_open=read("FAIL_OPEN", _flag, defaults.fail_open),
+                log_format=read("LOG_FORMAT", _one_of(LOG_FORMATS, str.lower), defaults.log_format),
+                log_level=read("LOG_LEVEL", _one_of(LOG_LEVELS, str.upper), defaults.log_level),
             )
         except ConfigError:
             raise
@@ -166,6 +175,16 @@ def _networks(value: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network
         return tuple(ipaddress.ip_network(part) for part in parts)
     except ValueError as exc:
         raise ValueError(f"expected IPs or CIDR ranges ({exc})") from None
+
+
+def _one_of(options: tuple[str, ...], normalize: Callable[[str], str]) -> Callable[[str], str]:
+    def parse(value: str) -> str:
+        value = normalize(value.strip())
+        if value not in options:
+            raise ValueError(f"expected one of: {', '.join(options)}")
+        return value
+
+    return parse
 
 
 def _positive_int(value: str) -> int:

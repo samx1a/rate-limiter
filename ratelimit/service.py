@@ -181,7 +181,13 @@ class RateLimitService:
             action = "failing open"
         else:
             action = "refusing requests"
-        log.warning("rate limit store for %r unavailable (%s); %s", policy.name, exc, action)
+        log.warning(
+            "rate limit store for %r unavailable (%s); %s",
+            policy.name,
+            exc,
+            action,
+            extra={"event": "store_down", "policy": policy.name},
+        )
 
     def _mark_up(self, policy: Policy) -> None:
         if policy.name not in self._down:  # fast path, no lock: the usual case
@@ -190,7 +196,11 @@ class RateLimitService:
             if policy.name not in self._down:
                 return
             self._down.discard(policy.name)
-        log.warning("rate limit store for %r is back", policy.name)
+        log.warning(
+            "rate limit store for %r is back",
+            policy.name,
+            extra={"event": "store_up", "policy": policy.name},
+        )
 
     def _verdict(self, checks: list[tuple[Policy, str, int]], decisions: list[Decision]) -> Verdict:
         results = []

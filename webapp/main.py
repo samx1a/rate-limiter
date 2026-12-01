@@ -26,6 +26,7 @@ from ratelimit.decision import LimiterUnavailable, RateLimiter
 from ratelimit.limits import Algorithm, LimitSpec, build_limiter
 from ratelimit.redis_limiters import build_redis_limiter, connect, hit_many
 from ratelimit.service import BatchHit, Identity, Policy, RateLimitService, Scope, Verdict
+from webapp import logs
 from webapp.headers import rate_limit_headers, whole_seconds
 from webapp.identity import (
     InvalidIdentity,
@@ -417,4 +418,10 @@ def create_app(
     return app
 
 
-app = create_app()
+def _app_from_env() -> FastAPI:
+    settings = Settings.from_env()
+    logs.configure(settings.log_format, settings.log_level)
+    return create_app(settings)
+
+
+app = _app_from_env()
