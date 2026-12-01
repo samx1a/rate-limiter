@@ -28,12 +28,15 @@ def get(c: TestClient, user: str | None = "alice", ip: str = "203.0.113.1") -> i
 def test_hello_returns_identity() -> None:
     c = client()
     body = c.get("/api/hello", headers={"x-real-ip": "203.0.113.1", "x-user-id": "alice"}).json()
+    limits = body.pop("limits")
     assert body == {
         "message": "hello",
         "ip": "203.0.113.1",
         "limited_as": "203.0.113.1",
         "user": "alice",
     }
+    assert limits["ip"]["limit"] == 100 and limits["ip"]["remaining"] == 99
+    assert limits["user"]["limit"] == 3 and limits["user"]["remaining"] == 2
 
 
 def test_user_limit_blocks_with_429() -> None:
@@ -229,3 +232,12 @@ def test_invalid_user_header_is_a_problem_document() -> None:
 
 def test_normal_decisions_are_not_marked_degraded() -> None:
     assert "degraded" not in client().get("/api/hello").headers["Server-Timing"]
+
+
+def test_body_shows_every_limit_while_headers_show_the_closest() -> None:
+    c = client(ip_limit=100, user_limit=3)
+    response = c.get("/api/hello", headers={"x-real-ip": "203.0.113.2", "x-user-id": "bo"})
+    assert response.headers["RateLimit-Limit"] == "3"  # user: closest to blocking
+    assert set(response.json()["limits"]) == {"ip", "user"}
+    anonymous = c.get("/api/hello", headers={"x-real-ip": "203.0.113.3"}).json()
+    assert set(anonymous["limits"]) == {"ip"}  # no user, no user limit

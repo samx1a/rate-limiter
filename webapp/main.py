@@ -8,6 +8,7 @@ import base64
 import hashlib
 import hmac
 import logging
+import math
 import re
 import time
 from collections.abc import AsyncIterator, Callable
@@ -66,6 +67,25 @@ def limiter_unavailable(retry_after: int) -> Problem:
         headers={"Retry-After": str(retry_after)},
         retry_after=retry_after,
     )
+
+
+def limits_body(verdict: Verdict) -> dict[str, dict[str, Any]]:
+    """Every limit that was checked, not just the one in the headers.
+
+    The RateLimit-* headers only describe the limit you're closest to hitting, which is
+    right for a client deciding when to slow down, but hides the other one. The body
+    shows both, e.g. 59 left on the IP limit and 3 on the user limit.
+    """
+    return {
+        result.policy.name: {
+            "limit": result.decision.limit,
+            "remaining": result.decision.remaining,
+            "reset_after": round(result.decision.reset_after, 3)
+            if math.isfinite(result.decision.reset_after)
+            else None,
+        }
+        for result in verdict.results
+    }
 
 
 def _header(description: str) -> dict[str, Any]:
@@ -416,6 +436,7 @@ def create_app(
             "ip": request.state.client_ip,
             "limited_as": identity.ip,  # same as ip, or the /64 for IPv6
             "user": identity.user,
+            "limits": limits_body(verdict),
         }
 
     @app.get("/api/report", responses=LIMITED_RESPONSES)
