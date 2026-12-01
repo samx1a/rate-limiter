@@ -28,9 +28,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import bisect
+import itertools
 import json
 import math
 import platform
+import random
 import statistics
 import sys
 import time
@@ -49,6 +52,7 @@ class Result:
     duration_s: float
     concurrency: int
     users: int
+    skew: float = 0.0
     mode: str = "closed"
     target_rate: float | None = None
     warmup_s: float = 0.0
@@ -82,6 +86,32 @@ def max_admissible(algorithm: Algorithm, spec: LimitSpec, seconds: float) -> int
     # fixed window and sliding counter: at most the limit per calendar window, and a
     # run can touch one more calendar window than it spans
     return spec.requests * (windows + 1)
+
+
+class UserPicker:
+    """Which user sends request ``n``.
+
+    ``skew`` 0 cycles through users evenly. Above 0, users follow a Zipf distribution:
+    user k is picked in proportion to 1 / (k+1)**skew, so with skew 1 and 1,000 users
+    the top user sends ~13% of requests and the top 10 send ~39%. Real traffic looks
+    like that: a few heavy users and a long tail, which is the case that piles up on
+    a few hot keys. Seeded, so runs are repeatable.
+    """
+
+    def __init__(self, users: int, skew: float = 0.0, seed: int = 1) -> None:
+        if users < 1:
+            raise ValueError("users must be >= 1")
+        self._users = users
+        self._skew = skew
+        self._rng = random.Random(seed)
+        weights = [1 / (k + 1) ** skew for k in range(users)]
+        self._cumulative = list(itertools.accumulate(weights))
+
+    def pick(self, n: int) -> int:
+        if self._skew == 0:
+            return n % self._users
+        point = self._rng.random() * self._cumulative[-1]
+        return bisect.bisect_left(self._cumulative, point)
 
 
 def server_timing_ms(header: str | None, name: str = "ratelimit") -> float | None:
@@ -123,6 +153,7 @@ async def run(args: argparse.Namespace) -> Result:
     latencies: list[float] = []
     checks: list[float] = []
     warmup_requests = 0
+    users = UserPicker(args.users, args.skew)
     counter = 0
     limits = httpx.Limits(
         max_connections=args.concurrency, max_keepalive_connections=args.concurrency
@@ -137,7 +168,7 @@ async def run(args: argparse.Namespace) -> Result:
             """One request. Latency counts from ``scheduled``: in open-loop mode that
             includes time spent waiting for a free worker, as a real client would."""
             nonlocal warmup_requests
-            headers = {"x-user-id": f"{args.user_prefix}{n % args.users}"}
+            headers = {"x-user-id": f"{args.user_prefix}{users.pick(n)}"}
             warming_up = scheduled < started + args.warmup
             try:
                 response = await client.get(args.url, headers=headers)
@@ -193,6 +224,7 @@ async def run(args: argparse.Namespace) -> Result:
         duration_s=round(elapsed, 2),
         concurrency=args.concurrency,
         users=args.users,
+        skew=args.skew,
         mode="open" if args.rate else "closed",
         target_rate=args.rate,
         warmup_s=args.warmup,
@@ -232,6 +264,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--users", type=int, default=100)
     parser.add_argument("--user-prefix", default="lt-")
+    parser.add_argument(
+        "--skew",
+        type=float,
+        default=0.0,
+        help="0 spreads requests evenly over users; 1 is Zipf-like (a few heavy users and "
+        "a long tail), higher is more lopsided",
+    )
     parser.add_argument("--timeout", type=float, default=10)
     parser.add_argument("--limit", help="the binding limit on the server, e.g. 10/10s")
     parser.add_argument(

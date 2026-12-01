@@ -117,3 +117,22 @@ def test_warmup_requests_are_left_out_of_latency_only() -> None:
     assert result["requests"] == 100  # every request is still counted
     assert result["warmup_requests"] == 50  # the first half second
     assert result["warmup_s"] == 0.5
+
+
+def test_user_picker_even_and_zipf() -> None:
+    from collections import Counter
+
+    from loadtest.loadtest import UserPicker
+
+    even = UserPicker(4)
+    assert [even.pick(n) for n in range(8)] == [0, 1, 2, 3, 0, 1, 2, 3]
+
+    zipf = UserPicker(1000, skew=1.0)
+    counts = Counter(zipf.pick(n) for n in range(100_000))
+    top = counts[0] / 100_000
+    top10 = sum(counts[k] for k in range(10)) / 100_000
+    assert 0.11 < top < 0.15  # theory: 1 / H(1000) = 13.4%
+    assert 0.36 < top10 < 0.42  # theory: H(10) / H(1000) = 39.1%
+    assert max(counts) < 1000  # every pick is a real user
+    first, second = UserPicker(1000, skew=1.0), UserPicker(1000, skew=1.0)
+    assert [first.pick(n) for n in range(50)] == [second.pick(n) for n in range(50)]  # seeded
