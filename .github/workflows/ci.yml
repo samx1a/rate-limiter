@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly even with no commits: the Redis images (redis:8-alpine, ...) and Python
+  # patch versions move on their own, and a break should show up here, not in the
+  # next unrelated PR.
+  schedule:
+    - cron: "41 5 * * 1"  # Mondays, 05:41 UTC
+  workflow_dispatch:  # and a "Run workflow" button
 
 # Actions are pinned to full commit SHAs, not tags: a tag can be moved to point at
 # different code, a commit can't. Dependabot keeps the pins (and comments) current.
