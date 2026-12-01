@@ -53,6 +53,18 @@ def run(make: Callable[[FakeClock], RateLimiter], requests: list[tuple[float, in
     return admitted
 
 
+# The limiters treat "expires at exactly t + window" with a 1e-9 s tolerance for float
+# rounding (see sliding_window.py). The spans here must do the same, or a request that
+# arrives exactly as an old one expires looks like a violation: 22.001 + 10.0 is a hair
+# above the clock's 32.001 in floating point, though in real numbers they're equal.
+EPSILON = 1e-9
+
+
+def window_from(t: float) -> float:
+    """End of the window-long span starting at t, minus the rounding tolerance."""
+    return t + WINDOW - EPSILON
+
+
 def cost_in(admitted: Admitted, start: float, end: float) -> int:
     """Admitted cost with start <= t < end."""
     return sum(cost for t, cost in admitted if start <= t < end)
@@ -75,14 +87,14 @@ def test_fixed_window_caps_each_calendar_window_but_not_each_span(
         start = (t // WINDOW) * WINDOW
         assert cost_in(admitted, start, start + WINDOW) <= LIMIT
         # Any WINDOW-long span touches at most two calendar windows: the edge burst.
-        assert cost_in(admitted, t, t + WINDOW) <= 2 * LIMIT
+        assert cost_in(admitted, t, window_from(t)) <= 2 * LIMIT
 
 
 @given(traffic)
 def test_sliding_log_caps_every_window_long_span(requests: list[tuple[float, int]]) -> None:
     admitted = run(lambda c: SlidingWindowLog(LIMIT, WINDOW, c), requests)
     for t, _ in admitted:
-        assert cost_in(admitted, t, t + WINDOW) <= LIMIT
+        assert cost_in(admitted, t, window_from(t)) <= LIMIT
 
 
 @given(traffic)
@@ -93,7 +105,7 @@ def test_sliding_counter_caps_calendar_windows_and_at_worst_doubles(
     for t, _ in admitted:
         start = (t // WINDOW) * WINDOW
         assert cost_in(admitted, start, start + WINDOW) <= LIMIT  # estimate >= current
-        assert cost_in(admitted, t, t + WINDOW) <= 2 * LIMIT
+        assert cost_in(admitted, t, window_from(t)) <= 2 * LIMIT
 
 
 @given(traffic)
