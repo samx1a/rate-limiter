@@ -20,12 +20,19 @@ MIN_SWEEP_SIZE = 1024
 
 
 class InMemoryLimiter(ABC, Generic[S]):
-    def __init__(self, limit: int, clock: Clock | None = None) -> None:
+    def __init__(
+        self, limit: int, clock: Clock | None = None, *, max_keys: int | None = None
+    ) -> None:
         if limit < 1:
             raise ValueError("limit must be >= 1")
+        if max_keys is not None and max_keys < 1:
+            raise ValueError("max_keys must be >= 1")
         self._limit = limit
         self._clock = clock or MonotonicClock()
+        # Insertion order doubles as recency order when max_keys is set (see hit()).
         self._state: dict[str, S] = {}
+        self._max_keys = max_keys
+        self.evictions = 0  # keys dropped to stay under max_keys while still active
         # One lock guards the whole read-decide-write in hit(). The clock is read
         # inside the lock, so state is always updated in time order.
         self._lock = threading.Lock()
@@ -41,7 +48,26 @@ class InMemoryLimiter(ABC, Generic[S]):
             decision = self._hit(key, cost)
             if len(self._state) >= self._sweep_at:
                 self._auto_sweep()
+            if self._max_keys is not None:
+                self._enforce_cap(key, self._max_keys)
             return decision
+
+    def _enforce_cap(self, key: str, max_keys: int) -> None:
+        """Hard memory cap. The sweep only drops idle keys, so a flood of distinct
+        clients that all stay active (easy with IPv6) would still grow the map without
+        bound. Past max_keys, drop the least recently used keys.
+
+        Dropping an active key forgets its count, so that client briefly gets a fresh
+        limit. That's the trade: a bounded process that's slightly lenient under a
+        flood beats one that runs out of memory. Each new client in such a flood gets a
+        fresh limit anyway, so the stale ones are the least useful to keep.
+        """
+        state = self._state.pop(key, None)  # move to the end: most recently used
+        if state is not None:
+            self._state[key] = state
+        while len(self._state) > max_keys:
+            del self._state[next(iter(self._state))]
+            self.evictions += 1
 
     def reset(self, key: str) -> None:
         """Forget ``key``: its next request sees the full limit."""
@@ -93,8 +119,15 @@ class InMemoryLimiter(ABC, Generic[S]):
 class WindowedLimiter(InMemoryLimiter[S]):
     """A limiter defined by ``limit`` per ``window`` seconds."""
 
-    def __init__(self, limit: int, window: float, clock: Clock | None = None) -> None:
-        super().__init__(limit, clock)
+    def __init__(
+        self,
+        limit: int,
+        window: float,
+        clock: Clock | None = None,
+        *,
+        max_keys: int | None = None,
+    ) -> None:
+        super().__init__(limit, clock, max_keys=max_keys)
         if window <= 0:
             raise ValueError("window must be > 0 seconds")
         self._window = window

@@ -190,7 +190,7 @@ def build_service(
     breaker: CircuitBreaker | None = None,
 ) -> RateLimitService:
     def local(algorithm: Algorithm, spec: LimitSpec) -> RateLimiter:
-        return build_limiter(algorithm, spec)
+        return build_limiter(algorithm, spec, max_keys=settings.memory_max_keys)
 
     if settings.backend is Backend.REDIS:
         client = client or redis_client(settings)
@@ -281,6 +281,10 @@ def create_app(
         if isinstance(limiter, InMemoryLimiter)
     ]
     service.metrics.gauge("ratelimit_memory_keys", lambda: sum(len(lim) for lim in in_memory))
+    # Non-zero means MEMORY_MAX_KEYS was hit with keys still active: a flood of clients.
+    service.metrics.gauge(
+        "ratelimit_memory_evictions", lambda: sum(lim.evictions for lim in in_memory)
+    )
 
     warn_about_unreachable_weights(service, {"/api/report": EXPENSIVE_WEIGHT})
 

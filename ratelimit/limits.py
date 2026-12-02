@@ -65,18 +65,24 @@ def parse_limit(text: str) -> LimitSpec:
 
 
 def build_limiter(
-    algorithm: Algorithm | str, spec: LimitSpec, clock: Clock | None = None
+    algorithm: Algorithm | str,
+    spec: LimitSpec,
+    clock: Clock | None = None,
+    *,
+    max_keys: int | None = None,
 ) -> RateLimiter:
     """Build an in-memory limiter. For token bucket, ``requests`` is the burst size and
-    the bucket refills at ``requests / period`` per second."""
+    the bucket refills at ``requests / period`` per second. ``max_keys`` caps memory
+    (least recently used keys are dropped past it); the counter ignores it, since
+    forgetting a key would hand out a fresh quota that never resets."""
     match Algorithm(algorithm):
         case Algorithm.COUNTER:
             return NaiveCounter(spec.requests)
         case Algorithm.FIXED_WINDOW:
-            return FixedWindow(spec.requests, spec.period, clock)
+            return FixedWindow(spec.requests, spec.period, clock, max_keys=max_keys)
         case Algorithm.SLIDING_WINDOW:
-            return SlidingWindowLog(spec.requests, spec.period, clock)
+            return SlidingWindowLog(spec.requests, spec.period, clock, max_keys=max_keys)
         case Algorithm.SLIDING_COUNTER:
-            return SlidingWindowCounter(spec.requests, spec.period, clock)
+            return SlidingWindowCounter(spec.requests, spec.period, clock, max_keys=max_keys)
         case Algorithm.TOKEN_BUCKET:
-            return TokenBucket(spec.requests, spec.rate, clock)
+            return TokenBucket(spec.requests, spec.rate, clock, max_keys=max_keys)

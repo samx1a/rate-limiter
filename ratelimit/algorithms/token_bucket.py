@@ -31,8 +31,15 @@ EPSILON = 1e-9
 class TokenBucket(InMemoryLimiter[tuple[float, float]]):
     """key -> (tokens, time of the last refill)."""
 
-    def __init__(self, capacity: int, refill_rate: float, clock: Clock | None = None) -> None:
-        super().__init__(capacity, clock)
+    def __init__(
+        self,
+        capacity: int,
+        refill_rate: float,
+        clock: Clock | None = None,
+        *,
+        max_keys: int | None = None,
+    ) -> None:
+        super().__init__(capacity, clock, max_keys=max_keys)
         if refill_rate <= 0:
             raise ValueError("refill_rate must be > 0 tokens per second")
         self._rate = refill_rate

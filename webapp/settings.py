@@ -76,6 +76,9 @@ class Settings:
     # While Redis is down: limit per server from memory (local_fallback), else let
     # everything through (fail_open) or refuse with 503.
     local_fallback: bool = True
+    # Hard cap on keys each in-memory limiter keeps (memory backend and the fallbacks).
+    # Past it, least recently used keys are dropped. ~100k keys is a few tens of MB.
+    memory_max_keys: int = 100_000
     # If set, /api/metrics needs "Authorization: Bearer <token>". Unset: public.
     metrics_token: str | None = field(default=None, repr=False)  # keep it out of logs
     fail_open: bool = True
@@ -160,6 +163,7 @@ class Settings:
                 ),
                 ip_allowlist=read("IP_ALLOWLIST", _networks, defaults.ip_allowlist),
                 local_fallback=read("LOCAL_FALLBACK", _flag, defaults.local_fallback),
+                memory_max_keys=read("MEMORY_MAX_KEYS", _positive_int, defaults.memory_max_keys),
                 metrics_token=env.get("METRICS_TOKEN") or None,
                 fail_open=read("FAIL_OPEN", _flag, defaults.fail_open),
                 log_format=read("LOG_FORMAT", _one_of(LOG_FORMATS, str.lower), defaults.log_format),

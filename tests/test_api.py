@@ -252,3 +252,12 @@ def test_warns_on_vercel_without_a_trusted_ip_header(caplog: pytest.LogCaptureFi
         warn_about_proxy_setup(Settings(), {})  # not on Vercel
     assert len(caplog.records) == 1
     assert "TRUSTED_IP_HEADER=x-real-ip" in caplog.records[0].getMessage()
+
+
+def test_memory_cap_applies_to_the_app_and_shows_in_metrics() -> None:
+    c = TestClient(create_app(Settings(memory_max_keys=2, trusted_ip_header="x-real-ip")))
+    for n in range(4):
+        c.get("/api/hello", headers={"x-real-ip": f"203.0.113.{n}"})
+    text = c.get("/api/metrics").text
+    assert "ratelimit_memory_keys 2" in text
+    assert "ratelimit_memory_evictions 2" in text

@@ -114,3 +114,36 @@ def test_a_busy_map_is_not_swept_on_every_hit() -> None:
     for n in range(20_000):
         limiter.hit(f"k{n}")
     assert sweeps <= 5  # at 1024, 2048, 4096, 8192, 16384 keys
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_max_keys_is_a_hard_cap_even_when_every_key_is_active(name: str) -> None:
+    clock = FakeClock()
+    limiter: InMemoryLimiter[object] = {
+        "fixed_window": lambda: FixedWindow(3, 1e9, clock, max_keys=100),
+        "sliding_window": lambda: SlidingWindowLog(3, 1e9, clock, max_keys=100),
+        "sliding_counter": lambda: SlidingWindowCounter(3, 1e9, clock, max_keys=100),
+        "token_bucket": lambda: TokenBucket(3, 1e-9, clock, max_keys=100),
+    }[name]()
+    for n in range(5_000):  # nothing ever goes idle: the sweep can't help
+        limiter.hit(f"flood-{n}")
+    assert len(limiter) == 100
+    assert limiter.evictions == 4_900
+
+
+def test_the_least_recently_used_keys_go_first() -> None:
+    clock = FakeClock()
+    limiter = TokenBucket(2, 1e-9, clock, max_keys=3)
+    for key in ("a", "b", "c"):
+        limiter.hit(key)
+    limiter.hit("a")  # a is now the most recent
+    limiter.hit("d")  # over the cap: b (least recent) goes
+    assert set(limiter._state) == {"a", "c", "d"}
+    assert not limiter.hit("a").allowed  # a kept its count: 2 of 2 used
+
+
+def test_no_cap_by_default() -> None:
+    limiter = FixedWindow(3, 1e9, FakeClock())
+    for n in range(3_000):
+        limiter.hit(f"k{n}")
+    assert len(limiter) == 3_000 and limiter.evictions == 0
