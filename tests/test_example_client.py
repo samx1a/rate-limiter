@@ -68,3 +68,11 @@ def test_other_errors_are_not_retried() -> None:
     client = respond(httpx.Response(400))
     assert get_with_retries(client, "http://x/", sleep=slept.append).status_code == 400
     assert slept == []
+
+
+def test_does_not_retry_a_request_that_can_never_fit() -> None:
+    slept: list[float] = []
+    too_big = httpx.Response(429, json={"error": "cost_exceeds_limit"})
+    client = respond(too_big)
+    assert get_with_retries(client, "http://x/", sleep=slept.append).status_code == 429
+    assert slept == []

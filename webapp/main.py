@@ -374,6 +374,21 @@ def create_app(
             service.metrics.observe_latency(elapsed_ms)
             if not verdict.allowed:
                 binding = verdict.binding
+                if binding is not None and math.isinf(binding.decision.retry_after):
+                    # Bigger than the whole limit: waiting won't help, so don't let
+                    # clients treat it like an ordinary 429 and retry forever.
+                    raise Problem(
+                        429,
+                        "cost_exceeds_limit",
+                        f"This request counts as {binding.policy.cost * weight} requests, "
+                        f"but the {binding.policy.name!r} limit only allows "
+                        f"{binding.decision.limit} at once. It can never succeed; "
+                        "don't retry it.",
+                        headers=headers,
+                        policy=binding.policy.name,
+                        cost=binding.policy.cost * weight,
+                        limit=binding.decision.limit,
+                    )
                 raise too_many_requests(
                     binding.policy.name if binding else None,
                     int(headers.get("Retry-After", "0")) or None,

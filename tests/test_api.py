@@ -261,3 +261,14 @@ def test_memory_cap_applies_to_the_app_and_shows_in_metrics() -> None:
     text = c.get("/api/metrics").text
     assert "ratelimit_memory_keys 2" in text
     assert "ratelimit_memory_evictions 2" in text
+
+
+def test_a_request_bigger_than_the_whole_limit_says_it_can_never_succeed() -> None:
+    c = client(user_limit=3)  # /api/report costs 5
+    response = c.get("/api/report", headers={"x-real-ip": "203.0.113.70", "x-user-id": "big"})
+    assert response.status_code == 429
+    assert "Retry-After" not in response.headers
+    body = response.json()
+    assert body["error"] == "cost_exceeds_limit"
+    assert (body["policy"], body["cost"], body["limit"]) == ("user", 5, 3)
+    assert "never succeed" in body["detail"]

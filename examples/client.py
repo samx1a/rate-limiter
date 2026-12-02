@@ -57,6 +57,16 @@ def _seconds(header: str | None) -> float | None:
         return None
 
 
+def never_fits(response: httpx.Response) -> bool:
+    """A 429 saying this request costs more than the whole limit. Retrying can't help."""
+    if response.status_code != 429:
+        return False
+    try:
+        return bool(response.json().get("error") == "cost_exceeds_limit")
+    except ValueError:
+        return False
+
+
 def get_with_retries(
     client: httpx.Client,
     url: str,
@@ -77,7 +87,7 @@ def get_with_retries(
                 raise
             sleep(retry_delay(None, attempt, rand=rand))
             continue
-        if response.status_code not in RETRYABLE or last:
+        if response.status_code not in RETRYABLE or last or never_fits(response):
             return response
         sleep(retry_delay(response, attempt, rand=rand))
     raise AssertionError("unreachable")
