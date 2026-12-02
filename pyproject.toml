@@ -58,7 +58,9 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT"]
+# PT018 (split `assert a and b`) is style only; the rest of PT keeps tests precise.
+ignore = ["PT018"]
 
 [tool.ruff.lint.per-file-ignores]
 # S: security checks (from Bandit). Tests are allowed plain asserts and non-crypto

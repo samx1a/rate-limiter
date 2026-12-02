@@ -69,7 +69,14 @@ def test_cost_above_limit_can_never_succeed() -> None:
     assert limiter.hit("k", cost=3).retry_after == math.inf
 
 
-@pytest.mark.parametrize(("limit", "window"), [(0, 1.0), (1, 0.0), (1, -1.0)])
-def test_rejects_bad_config(limit: int, window: float) -> None:
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("limit", "window", "message"),
+    [
+        (0, 1.0, "limit must be >= 1"),
+        (1, 0.0, "window must be > 0"),
+        (1, -1.0, "window must be > 0"),
+    ],
+)
+def test_rejects_bad_config(limit: int, window: float, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         FixedWindow(limit, window)

@@ -99,9 +99,9 @@ def test_settings_pick_redis_when_a_url_is_set() -> None:
 
 
 def test_redis_backend_needs_a_url_and_a_redis_algorithm() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="needs REDIS_URL"):
         Settings(backend=Backend.REDIS)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no Redis version"):
         Settings.from_env({"REDIS_URL": "redis://x:1/0", "RATE_LIMIT_ALGORITHM": "counter"})
 
 

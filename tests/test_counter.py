@@ -48,10 +48,10 @@ def test_reset_clears_a_key() -> None:
 
 @pytest.mark.parametrize("cost", [0, -1, 1.5, True])
 def test_rejects_bad_cost(cost: object) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="cost must be a positive integer"):
         NaiveCounter(limit=1).hit("k", cost=cost)  # type: ignore[arg-type]
 
 
 def test_rejects_bad_limit() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="limit must be >= 1"):
         NaiveCounter(limit=0)

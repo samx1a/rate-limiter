@@ -103,7 +103,10 @@ def test_memory_per_key_does_not_grow_with_the_limit() -> None:
     assert limiter._state == {"k": (0, 5_000, 0)}
 
 
-@pytest.mark.parametrize(("limit", "window"), [(0, 1.0), (1, 0.0)])
-def test_rejects_bad_config(limit: int, window: float) -> None:
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("limit", "window", "message"),
+    [(0, 1.0, "limit must be >= 1"), (1, 0.0, "window must be > 0")],
+)
+def test_rejects_bad_config(limit: int, window: float, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         SlidingWindowCounter(limit, window)

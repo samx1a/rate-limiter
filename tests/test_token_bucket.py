@@ -101,7 +101,10 @@ def test_uses_no_background_threads() -> None:
     assert threading.active_count() == before
 
 
-@pytest.mark.parametrize(("capacity", "rate"), [(0, 1.0), (1, 0.0), (1, -2.0)])
-def test_rejects_bad_config(capacity: int, rate: float) -> None:
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("capacity", "rate", "message"),
+    [(0, 1.0, "limit must be >= 1"), (1, 0.0, "refill_rate must be > 0"), (1, -2.0, "refill_rate")],
+)
+def test_rejects_bad_config(capacity: int, rate: float, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         TokenBucket(capacity, rate)

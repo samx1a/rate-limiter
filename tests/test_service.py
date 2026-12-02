@@ -149,7 +149,7 @@ def test_a_healthy_store_never_touches_the_fallback() -> None:
 
 def test_policy_names_must_be_unique() -> None:
     limiter = TokenBucket(1, 1.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="policy names must be unique"):
         RateLimitService(
             [Policy("a", Scope.IP, limiter, period=1), Policy("a", Scope.USER, limiter, period=1)]
         )
@@ -191,5 +191,5 @@ def test_weight_scales_every_policy_cost() -> None:
     verdict = svc.check(Identity(ip="1.2.3.4", user="alice"), weight=4)
     assert [r.decision.remaining for r in verdict.results] == [6, 2]
     assert not svc.check(Identity(ip="1.2.3.4", user="alice"), weight=4).allowed
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="weight must be >= 1"):
         svc.check(Identity(ip="1.2.3.4"), weight=0)

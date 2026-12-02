@@ -25,9 +25,22 @@ def test_parse_limit(text: str, requests: int, period: float) -> None:
     assert parse_limit(text) == LimitSpec(requests, period)
 
 
-@pytest.mark.parametrize("text", ["", "10", "10/", "10/10", "0/s", "10/0s", "-1/s", "10/5y", "a/s"])
-def test_parse_limit_rejects_bad_input(text: str) -> None:
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", "bad limit"),
+        ("10", "bad limit"),
+        ("10/", "bad limit"),
+        ("10/10", "bad limit"),  # no unit
+        ("-1/s", "bad limit"),
+        ("a/s", "bad limit"),
+        ("10/5y", "bad unit 'y'"),
+        ("0/s", "at least 1 request"),
+        ("10/0s", "period must be > 0"),
+    ],
+)
+def test_parse_limit_rejects_bad_input(text: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         parse_limit(text)
 
 
@@ -64,5 +77,5 @@ def test_token_bucket_refills_at_requests_per_period() -> None:
 
 
 def test_unknown_algorithm() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'leaky' is not a valid Algorithm"):
         build_limiter("leaky", LimitSpec(1, 1))

@@ -91,9 +91,12 @@ def test_only_one_thread_gets_the_trial() -> None:
     assert allowed.count(True) == 1
 
 
-@pytest.mark.parametrize(("threshold", "cooldown"), [(0, 1.0), (1, 0.0)])
-def test_rejects_bad_config(threshold: int, cooldown: float) -> None:
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("threshold", "cooldown", "message"),
+    [(0, 1.0, "threshold must be >= 1"), (1, 0.0, "cooldown must be > 0")],
+)
+def test_rejects_bad_config(threshold: int, cooldown: float, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         CircuitBreaker(threshold, cooldown)
 
 
