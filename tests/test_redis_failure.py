@@ -87,6 +87,12 @@ class FlakyRedis:
         return run
 
 
+def state_of(breaker: CircuitBreaker) -> BreakerState:
+    """Read the state through a call. After `assert breaker.state is OPEN`, mypy treats
+    breaker.state as OPEN for the rest of the function, but it changes underneath."""
+    return breaker.state
+
+
 def test_breaker_stops_calling_redis_during_an_outage() -> None:
     client = FlakyRedis()
     clock = FakeClock()
@@ -101,7 +107,7 @@ def test_breaker_stops_calling_redis_during_an_outage() -> None:
     client.up = True
     clock.advance(5)
     assert bucket.hit("k").allowed  # the trial call goes through and closes it
-    assert breaker.state is BreakerState.CLOSED
+    assert state_of(breaker) is BreakerState.CLOSED
 
 
 def test_a_script_error_still_finishes_the_half_open_trial() -> None:

@@ -1,5 +1,8 @@
 """Idle keys can be dropped from memory without changing any decision."""
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
 from ratelimit import FakeClock
@@ -59,7 +62,7 @@ def test_counter_never_forgets() -> None:
     assert limiter.sweep() == 0
 
 
-ALL = {
+ALL: dict[str, Callable[[FakeClock], InMemoryLimiter[Any]]] = {
     "fixed_window": lambda c: FixedWindow(3, 10, c),
     "sliding_window": lambda c: SlidingWindowLog(3, 10, c),
     "sliding_counter": lambda c: SlidingWindowCounter(3, 10, c),
@@ -71,8 +74,8 @@ ALL = {
 def test_sweeping_never_changes_a_decision(name: str) -> None:
     """Run identical traffic through two limiters, sweeping one of them constantly."""
     clock = FakeClock()
-    plain: InMemoryLimiter[object] = ALL[name](clock)
-    swept: InMemoryLimiter[object] = ALL[name](clock)
+    plain: InMemoryLimiter[Any] = ALL[name](clock)
+    swept: InMemoryLimiter[Any] = ALL[name](clock)
     dropped = 0
     for step in range(600):
         clock.set(step * 0.37)
@@ -89,7 +92,7 @@ def test_sweeping_never_changes_a_decision(name: str) -> None:
 def test_memory_stays_bounded_without_calling_sweep(name: str) -> None:
     """100k one-off clients over ~3 hours. Only the last window's worth are live."""
     clock = FakeClock()
-    limiter: InMemoryLimiter[object] = ALL[name](clock)
+    limiter: InMemoryLimiter[Any] = ALL[name](clock)
     peak = 0
     for n in range(100_000):
         clock.set(n * 0.1)  # 10 new clients per second
@@ -119,12 +122,13 @@ def test_a_busy_map_is_not_swept_on_every_hit() -> None:
 @pytest.mark.parametrize("name", ALL)
 def test_max_keys_is_a_hard_cap_even_when_every_key_is_active(name: str) -> None:
     clock = FakeClock()
-    limiter: InMemoryLimiter[object] = {
+    capped: dict[str, Callable[[], InMemoryLimiter[Any]]] = {
         "fixed_window": lambda: FixedWindow(3, 1e9, clock, max_keys=100),
         "sliding_window": lambda: SlidingWindowLog(3, 1e9, clock, max_keys=100),
         "sliding_counter": lambda: SlidingWindowCounter(3, 1e9, clock, max_keys=100),
         "token_bucket": lambda: TokenBucket(3, 1e-9, clock, max_keys=100),
-    }[name]()
+    }
+    limiter = capped[name]()
     for n in range(5_000):  # nothing ever goes idle: the sweep can't help
         limiter.hit(f"flood-{n}")
     assert len(limiter) == 100

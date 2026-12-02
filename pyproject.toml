@@ -70,7 +70,7 @@ ignore = ["PT018"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-packages = ["ratelimit", "webapp", "loadtest", "bench", "examples"]
+packages = ["ratelimit", "webapp", "loadtest", "bench", "examples", "tests"]
 
 [tool.vercel]
 entrypoint = "webapp.main:app"

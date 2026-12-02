@@ -20,6 +20,7 @@ def test_percentile() -> None:
 def run_against(app_settings: object, argv: list[str]) -> dict[str, object]:
     """Run the real load test tool against a real server on a free port."""
     import asyncio
+    import dataclasses
     import json
     import socket
     import threading
@@ -48,7 +49,8 @@ def run_against(app_settings: object, argv: list[str]) -> dict[str, object]:
     finally:
         server.should_exit = True
         thread.join(timeout=5)
-    return json.loads(json.dumps(loadtest.asdict(result)))
+    body: dict[str, object] = json.loads(json.dumps(dataclasses.asdict(result)))
+    return body
 
 
 def test_open_loop_sends_on_schedule_and_never_over_admits() -> None:

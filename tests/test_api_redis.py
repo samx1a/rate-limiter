@@ -1,5 +1,7 @@
 """The full HTTP path with Redis as the store."""
 
+from typing import Any
+
 import pytest
 import redis
 from fastapi.testclient import TestClient
@@ -49,17 +51,16 @@ def test_ready_pings_redis(redis_client: redis.Redis, prefix: str) -> None:
 def test_shutdown_closes_the_redis_client(
     redis_client: redis.Redis, prefix: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import webapp.main
+    from ratelimit.redis_limiters import connect as real_connect
 
     created: list[redis.Redis] = []
-    real_connect = webapp.main.connect
 
-    def tracking_connect(*args: object, **kwargs: object) -> redis.Redis:
-        client = real_connect(*args, **kwargs)  # type: ignore[arg-type]
+    def tracking_connect(*args: Any, **kwargs: Any) -> redis.Redis:
+        client = real_connect(*args, **kwargs)
         created.append(client)
         return client
 
-    monkeypatch.setattr(webapp.main, "connect", tracking_connect)
+    monkeypatch.setattr("webapp.main.connect", tracking_connect)
     settings = Settings(
         backend=Backend.REDIS, redis_url=REDIS_URL, key_prefix=prefix, redis_timeout=5.0
     )
