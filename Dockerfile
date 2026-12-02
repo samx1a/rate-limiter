@@ -1,5 +1,5 @@
 # Production image: the FastAPI app under uvicorn, no dev tools.
-FROM python:3.13-slim AS build
+FROM python:3.15-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
@@ -11,7 +11,7 @@ COPY webapp webapp
 COPY README.md ./
 RUN uv sync --locked --extra serve
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 WORKDIR /app
 RUN useradd --create-home --uid 10001 app
 COPY --from=build --chown=app /app /app
