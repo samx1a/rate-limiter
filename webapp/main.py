@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal
 
 import redis
 from fastapi import Depends, FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -182,6 +183,15 @@ DEMO_CSP = "; ".join(
         "frame-ancestors 'none'",
     ]
 )
+EXPOSED_HEADERS = (
+    "RateLimit-Limit",
+    "RateLimit-Remaining",
+    "RateLimit-Reset",
+    "RateLimit-Policy",
+    "Retry-After",
+    "Server-Timing",
+    "X-Request-ID",
+)
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -310,6 +320,18 @@ def create_app(
 
     app = FastAPI(title="rate-limiter", version=__version__, lifespan=lifespan)
     install_problems(app)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET"],
+            allow_headers=["X-User-Id", "X-Request-ID"],
+            # Browsers hide response headers from other origins unless they're listed
+            # here, and a frontend that can't read RateLimit-Remaining or Retry-After
+            # can't back off politely.
+            expose_headers=[*EXPOSED_HEADERS],
+            max_age=600,
+        )
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next: Any) -> Any:

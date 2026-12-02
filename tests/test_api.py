@@ -321,3 +321,29 @@ def test_admin_reset_needs_the_token_and_is_off_by_default() -> None:
         == 422
     )
     assert client().post("/api/admin/reset", json=body, headers=AUTH).status_code == 404
+
+
+def test_cors_exposes_the_rate_limit_headers_to_allowed_origins() -> None:
+    c = TestClient(create_app(Settings(cors_origins=("https://app.example.com",))))
+    origin = {"origin": "https://app.example.com"}
+    response = c.get("/api/hello", headers=origin)
+    assert response.headers["access-control-allow-origin"] == "https://app.example.com"
+    exposed = response.headers["access-control-expose-headers"]
+    for name in ("RateLimit-Remaining", "Retry-After", "X-Request-ID"):
+        assert name in exposed
+    preflight = c.options(
+        "/api/hello",
+        headers={
+            **origin,
+            "access-control-request-method": "GET",
+            "access-control-request-headers": "x-user-id",
+        },
+    )
+    assert preflight.status_code == 200
+    other = c.get("/api/hello", headers={"origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
+
+
+def test_no_cors_headers_unless_configured() -> None:
+    response = client().get("/api/hello", headers={"origin": "https://app.example.com"})
+    assert "access-control-allow-origin" not in response.headers

@@ -128,3 +128,10 @@ def test_the_redis_password_never_shows_up_in_repr() -> None:
     assert Settings.from_env({"REDIS_URL": "redis://localhost:6379/0"}).redis_url_redacted == (
         "redis://localhost:6379/0"
     )
+
+
+def test_cors_origins() -> None:
+    s = Settings.from_env({"CORS_ORIGINS": "https://a.example.com/, http://localhost:3000"})
+    assert s.cors_origins == ("https://a.example.com", "http://localhost:3000")
+    with pytest.raises(ConfigError, match="isn't an origin"):
+        Settings.from_env({"CORS_ORIGINS": "https://a.example.com/app"})

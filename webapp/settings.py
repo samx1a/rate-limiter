@@ -73,6 +73,8 @@ class Settings:
     # Clients that skip rate limiting entirely, e.g. your own monitoring or an
     # internal service. Matched against the resolved client IP.
     ip_allowlist: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()
+    # Browser origins allowed to call the API from other sites. Empty: same-origin only.
+    cors_origins: tuple[str, ...] = ()
     # While Redis is down: limit per server from memory (local_fallback), else let
     # everything through (fail_open) or refuse with 503.
     local_fallback: bool = True
@@ -165,6 +167,7 @@ class Settings:
                     "TRUSTED_PROXY_HOPS", _positive_int, defaults.trusted_proxy_hops
                 ),
                 ip_allowlist=read("IP_ALLOWLIST", _networks, defaults.ip_allowlist),
+                cors_origins=read("CORS_ORIGINS", _origins, defaults.cors_origins),
                 local_fallback=read("LOCAL_FALLBACK", _flag, defaults.local_fallback),
                 memory_max_keys=read("MEMORY_MAX_KEYS", _positive_int, defaults.memory_max_keys),
                 metrics_token=env.get("METRICS_TOKEN") or None,
@@ -217,6 +220,18 @@ def _positive_int(value: str) -> int:
     if number < 1:
         raise ValueError("must be >= 1")
     return number
+
+
+def _origins(value: str) -> tuple[str, ...]:
+    """Comma-separated origins like https://app.example.com (scheme + host, no path)."""
+    origins = tuple(part.strip().rstrip("/") for part in value.split(",") if part.strip())
+    for origin in origins:
+        parts = urlsplit(origin)
+        if origin != "*" and (
+            parts.scheme not in {"http", "https"} or not parts.netloc or parts.path
+        ):
+            raise ValueError(f"{origin!r} isn't an origin like https://app.example.com")
+    return origins
 
 
 def _millis(value: str) -> float:
