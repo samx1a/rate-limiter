@@ -119,3 +119,12 @@ def test_ip_allowlist() -> None:
 def test_counter_is_rejected_on_redis_for_any_limit() -> None:
     with pytest.raises(ConfigError, match="no Redis version"):
         Settings.from_env({"REDIS_URL": "redis://x:1/0", "USER_ALGORITHM": "counter"})
+
+
+def test_the_redis_password_never_shows_up_in_repr() -> None:
+    s = Settings.from_env({"REDIS_URL": "rediss://default:hunter2@redis.example.com:12345/0"})
+    assert "hunter2" not in repr(s)
+    assert s.redis_url_redacted == "rediss://default:***@redis.example.com:12345/0"
+    assert Settings.from_env({"REDIS_URL": "redis://localhost:6379/0"}).redis_url_redacted == (
+        "redis://localhost:6379/0"
+    )

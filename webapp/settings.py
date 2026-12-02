@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import TypeVar
+from urllib.parse import urlsplit, urlunsplit
 
 from ratelimit.limits import Algorithm, LimitSpec, parse_limit
 
@@ -42,7 +43,9 @@ DEFAULT_USER_LIMIT = LimitSpec(10, 10)  # 10 per 10 seconds per user
 @dataclass(frozen=True, slots=True)
 class Settings:
     backend: Backend = Backend.MEMORY
-    redis_url: str | None = None
+    # Usually has a password in it (rediss://default:<password>@host). Left out of the
+    # repr so a Settings object in a log line or traceback can't leak it.
+    redis_url: str | None = field(default=None, repr=False)
     key_prefix: str = "rl"
     # Check the IP and user limits in one Redis round trip, all or nothing. Turn off on
     # Redis Cluster, where the two keys usually live on different nodes.
@@ -90,6 +93,17 @@ class Settings:
             raise ValueError(f"log_format must be one of {LOG_FORMATS}, level one of {LOG_LEVELS}")
         if self.breaker_threshold < 1 or self.breaker_cooldown <= 0:
             raise ValueError("breaker_threshold must be >= 1 and breaker_cooldown > 0")
+
+    @property
+    def redis_url_redacted(self) -> str | None:
+        """The Redis URL with any password replaced by ***, safe to log."""
+        if self.redis_url is None:
+            return None
+        parts = urlsplit(self.redis_url)
+        if parts.password is None:
+            return self.redis_url
+        netloc = parts.netloc.replace(f":{parts.password}@", ":***@", 1)
+        return urlunsplit(parts._replace(netloc=netloc))
 
     @property
     def algorithms(self) -> dict[str, Algorithm]:
