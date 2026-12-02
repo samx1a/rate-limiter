@@ -222,6 +222,31 @@ limiting each address on its own would let someone pick a fresh one for every re
   check (one Redis script for both limits) takes about 1 ms (it reports this in a
   `Server-Timing` header).
 
+## Using it as a library
+
+The limiters don't need FastAPI. Everything is importable from `ratelimit`:
+
+```python
+from ratelimit import FakeClock, LimitSpec, TokenBucket, build_limiter
+
+clock = FakeClock()  # leave it out to use real time
+limiter = TokenBucket(capacity=3, refill_rate=1.0, clock=clock)  # bursts of 3, then 1/s
+
+print([limiter.hit("alice").allowed for _ in range(4)])  # [True, True, True, False]
+blocked = limiter.hit("alice")
+print(blocked.retry_after)  # 1.0 (seconds until one token is back)
+clock.advance(blocked.retry_after)
+print(limiter.hit("alice").allowed)  # True
+
+# or pick the algorithm by name, with the limit written like the settings
+login = build_limiter("sliding_window", LimitSpec(5, 900), clock)  # 5 per 15 minutes
+print(login.hit("alice").remaining)  # 4
+```
+
+For limits shared between servers, `ratelimit.redis_limiters` has the same algorithms
+backed by Redis (`build_redis_limiter(...)` takes the same arguments plus a client).
+That code block is run by the tests, so it can't go out of date.
+
 ## Running it
 
 You need Python 3.11+ and [uv](https://docs.astral.sh/uv/). Redis is optional.

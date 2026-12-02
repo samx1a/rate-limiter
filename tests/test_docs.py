@@ -28,3 +28,29 @@ def test_setting_is_in_the_readme_table(name: str) -> None:
 def test_setting_is_in_env_example(name: str) -> None:
     example = (ROOT / ".env.example").read_text()
     assert re.search(rf"^#?\s*{name}=", example, re.MULTILINE), f"{name} missing from .env.example"
+
+
+def test_the_library_example_in_the_readme_runs_and_prints_what_it_says(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    readme = (ROOT / "README.md").read_text()
+    section = readme.split("## Using it as a library", 1)[1].split("\n## ", 1)[0]
+    (code,) = re.findall(r"```python\n(.*?)```", section, flags=re.DOTALL)
+    exec(compile(code, "README.md", "exec"), {})  # noqa: S102 - our own README, on purpose
+    printed = capsys.readouterr().out.splitlines()
+    # Each print has its exact output in a comment, optionally followed by " (why)".
+    expected = [
+        line.split("  # ", 1)[1].split(" (", 1)[0]
+        for line in code.splitlines()
+        if line.startswith("print(")
+    ]
+    assert len(printed) == len(expected) == 4
+    for got, want in zip(printed, expected, strict=True):
+        assert got == want, (got, want)
+
+
+def test_the_package_exports_what_the_readme_uses() -> None:
+    import ratelimit
+
+    for name in ("TokenBucket", "FakeClock", "LimitSpec", "build_limiter", "RateLimitService"):
+        assert name in ratelimit.__all__
