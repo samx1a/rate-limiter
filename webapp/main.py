@@ -30,7 +30,7 @@ from ratelimit.decision import LimiterUnavailable, RateLimiter
 from ratelimit.limits import Algorithm, LimitSpec, build_limiter
 from ratelimit.redis_limiters import build_redis_limiter, connect, hit_many
 from ratelimit.service import BatchHit, Identity, Policy, RateLimitService, Scope, Verdict
-from webapp import logs
+from webapp import logs, schemas
 from webapp.headers import rate_limit_headers, whole_seconds
 from webapp.identity import (
     InvalidIdentity,
@@ -455,13 +455,18 @@ def create_app(
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
         return simulate(scenario)
 
-    @app.get("/api/health")
+    @app.get("/api/health", response_model=schemas.Health)
     def health() -> dict[str, bool]:
         """Liveness: the process is up. Doesn't touch Redis on purpose, so a Redis
         outage never gets healthy app servers restarted."""
         return {"ok": True}
 
-    @app.get("/api/ready")
+    @app.get(
+        "/api/ready",
+        response_model=schemas.Ready,
+        response_model_exclude_none=True,
+        responses={503: {"model": schemas.Ready, "description": "Redis is unreachable"}},
+    )
     def ready(response: Response) -> dict[str, Any]:
         """Readiness: can this server reach its limit store right now?"""
         if client is None:
@@ -508,7 +513,7 @@ def create_app(
             )
             return {"reset": reset, "scope": str(scope), "subject": subject}
 
-    @app.get("/api/info")
+    @app.get("/api/info", response_model=schemas.Info)
     def info() -> dict[str, Any]:
         return {
             "version": __version__,
@@ -523,7 +528,7 @@ def create_app(
             "fail_open": settings.fail_open,
         }
 
-    @app.get("/api/hello", responses=LIMITED_RESPONSES)
+    @app.get("/api/hello", response_model=schemas.Hello, responses=LIMITED_RESPONSES)
     def hello(
         verdict: Limited, identity: Annotated[Identity, Depends(identify)], request: Request
     ) -> dict[str, Any]:
@@ -535,7 +540,7 @@ def create_app(
             "limits": limits_body(verdict),
         }
 
-    @app.get("/api/report", responses=LIMITED_RESPONSES)
+    @app.get("/api/report", response_model=schemas.Report, responses=LIMITED_RESPONSES)
     def report(verdict: Expensive) -> dict[str, Any]:
         """Stands in for a slow, expensive endpoint: each call counts as 5 requests."""
         return {"message": "report ready", "cost": EXPENSIVE_WEIGHT, "limits": limits_body(verdict)}

@@ -347,3 +347,12 @@ def test_cors_exposes_the_rate_limit_headers_to_allowed_origins() -> None:
 def test_no_cors_headers_unless_configured() -> None:
     response = client().get("/api/hello", headers={"origin": "https://app.example.com"})
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_openapi_describes_the_response_bodies() -> None:
+    schema = client().get("/openapi.json").json()
+    ok = schema["paths"]["/api/hello"]["get"]["responses"]["200"]["content"]["application/json"]
+    assert ok["schema"] == {"$ref": "#/components/schemas/Hello"}
+    hello = schema["components"]["schemas"]["Hello"]
+    assert {"ip", "limited_as", "user", "limits"} <= set(hello["properties"])
+    assert "Ready" in schema["components"]["schemas"] and "Info" in schema["components"]["schemas"]
