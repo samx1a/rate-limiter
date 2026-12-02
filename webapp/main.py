@@ -9,8 +9,9 @@ import hashlib
 import hmac
 import logging
 import math
+import os
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from html.parser import HTMLParser
 from pathlib import Path
@@ -479,9 +480,22 @@ def create_app(
     return app
 
 
+def warn_about_proxy_setup(settings: Settings, env: Mapping[str, str]) -> None:
+    """Behind a platform proxy, the connection address isn't the client. Vercel puts the
+    client's address in x-real-ip (overwriting anything the client sent), so running
+    there without TRUSTED_IP_HEADER means per-IP limits key on the wrong address."""
+    if env.get("VERCEL") and not settings.trusted_ip_header:
+        log.warning(
+            "running on Vercel without TRUSTED_IP_HEADER: per-IP limits use the connection "
+            "address, not the client's. Set TRUSTED_IP_HEADER=x-real-ip.",
+            extra={"event": "config_warning"},
+        )
+
+
 def _app_from_env() -> FastAPI:
     settings = Settings.from_env()
     logs.configure(settings.log_format, settings.log_level)
+    warn_about_proxy_setup(settings, os.environ)
     return create_app(settings)
 
 

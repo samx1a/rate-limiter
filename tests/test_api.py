@@ -241,3 +241,14 @@ def test_body_shows_every_limit_while_headers_show_the_closest() -> None:
     assert set(response.json()["limits"]) == {"ip", "user"}
     anonymous = c.get("/api/hello", headers={"x-real-ip": "203.0.113.3"}).json()
     assert set(anonymous["limits"]) == {"ip"}  # no user, no user limit
+
+
+def test_warns_on_vercel_without_a_trusted_ip_header(caplog: pytest.LogCaptureFixture) -> None:
+    from webapp.main import warn_about_proxy_setup
+
+    with caplog.at_level(logging.WARNING, logger="webapp.main"):
+        warn_about_proxy_setup(Settings(), {"VERCEL": "1"})
+        warn_about_proxy_setup(Settings(trusted_ip_header="x-real-ip"), {"VERCEL": "1"})
+        warn_about_proxy_setup(Settings(), {})  # not on Vercel
+    assert len(caplog.records) == 1
+    assert "TRUSTED_IP_HEADER=x-real-ip" in caplog.records[0].getMessage()
