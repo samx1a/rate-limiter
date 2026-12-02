@@ -15,11 +15,12 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import redis
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from pydantic import BaseModel, Field
 
 from ratelimit import __version__
 from ratelimit.algorithms.base import InMemoryLimiter
@@ -68,6 +69,19 @@ def limiter_unavailable(retry_after: int) -> Problem:
         headers={"Retry-After": str(retry_after)},
         retry_after=retry_after,
     )
+
+
+class ResetRequest(BaseModel):
+    scope: Literal["ip", "user"]
+    subject: str = Field(min_length=1, max_length=64)
+
+
+def require_bearer(request: Request, token: str, message: str) -> None:
+    sent = request.headers.get("authorization", "")
+    # compare_digest takes the same time however much of the token matches, so
+    # response timing can't be used to guess it one character at a time.
+    if not hmac.compare_digest(sent.encode(), f"Bearer {token}".encode()):
+        raise Problem(401, "unauthorized", message, headers={"WWW-Authenticate": "Bearer"})
 
 
 def limits_body(verdict: Verdict) -> dict[str, dict[str, Any]]:
@@ -451,18 +465,26 @@ def create_app(
     def metrics(request: Request) -> PlainTextResponse:
         """Prometheus text format. Per process: each server instance has its own."""
         if settings.metrics_token is not None:
-            sent = request.headers.get("authorization", "")
-            expected = f"Bearer {settings.metrics_token}"
-            # compare_digest takes the same time however much of the token matches, so
-            # response timing can't be used to guess it one character at a time.
-            if not hmac.compare_digest(sent.encode(), expected.encode()):
-                raise Problem(
-                    401,
-                    "unauthorized",
-                    "metrics need a bearer token",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
+            require_bearer(request, settings.metrics_token, "metrics need a bearer token")
         return PlainTextResponse(service.metrics.render(), media_type="text/plain; version=0.0.4")
+
+    if settings.admin_token is not None:
+        admin_token = settings.admin_token
+
+        @app.post("/api/admin/reset", include_in_schema=False)
+        def admin_reset(body: ResetRequest, request: Request) -> dict[str, Any]:
+            """Clear one user's or one IP's usage, in Redis and in the local fallback."""
+            require_bearer(request, admin_token, "admin endpoints need a bearer token")
+            scope = Scope(body.scope)
+            subject = limit_subject(body.subject) if scope is Scope.IP else body.subject
+            try:
+                reset = service.reset(scope, subject)
+            except LimiterUnavailable as exc:
+                raise limiter_unavailable(1) from exc
+            log.info(
+                "reset %s %s", scope, subject, extra={"event": "admin_reset", "policies": reset}
+            )
+            return {"reset": reset, "scope": str(scope), "subject": subject}
 
     @app.get("/api/info")
     def info() -> dict[str, Any]:

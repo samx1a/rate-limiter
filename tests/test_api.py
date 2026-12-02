@@ -272,3 +272,52 @@ def test_a_request_bigger_than_the_whole_limit_says_it_can_never_succeed() -> No
     assert body["error"] == "cost_exceeds_limit"
     assert (body["policy"], body["cost"], body["limit"]) == ("user", 5, 3)
     assert "never succeed" in body["detail"]
+
+
+def admin_client(**limits: int) -> TestClient:
+    settings = Settings(
+        admin_token="adm1n",
+        trusted_ip_header="x-real-ip",
+        user_limit=LimitSpec(limits.get("user", 2), 60),
+        ip_limit=LimitSpec(limits.get("ip", 100), 60),
+    )
+    return TestClient(create_app(settings))
+
+
+AUTH = {"authorization": "Bearer adm1n"}
+
+
+def test_admin_reset_unblocks_a_user() -> None:
+    c = admin_client(user=2)
+    assert [get(c, user="cust") for _ in range(3)] == [200, 200, 429]
+    response = c.post("/api/admin/reset", json={"scope": "user", "subject": "cust"}, headers=AUTH)
+    assert response.json() == {"reset": ["user"], "scope": "user", "subject": "cust"}
+    assert get(c, user="cust") == 200
+
+
+def test_admin_reset_of_an_ipv6_address_clears_its_64() -> None:
+    c = admin_client(ip=1)
+    assert get(c, user=None, ip="2001:db8:9::1") == 200
+    assert get(c, user=None, ip="2001:db8:9::2") == 429  # same /64
+    body = {"scope": "ip", "subject": "2001:db8:9::abcd"}
+    assert c.post("/api/admin/reset", json=body, headers=AUTH).json()["subject"] == (
+        "2001:db8:9::/64"
+    )
+    assert get(c, user=None, ip="2001:db8:9::1") == 200
+
+
+def test_admin_reset_needs_the_token_and_is_off_by_default() -> None:
+    c = admin_client()
+    body = {"scope": "user", "subject": "x"}
+    assert c.post("/api/admin/reset", json=body).status_code == 401
+    assert (
+        c.post("/api/admin/reset", json=body, headers={"authorization": "Bearer no"}).status_code
+        == 401
+    )
+    assert (
+        c.post(
+            "/api/admin/reset", json={"scope": "planet", "subject": "x"}, headers=AUTH
+        ).status_code
+        == 422
+    )
+    assert client().post("/api/admin/reset", json=body, headers=AUTH).status_code == 404

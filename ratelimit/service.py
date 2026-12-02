@@ -202,6 +202,20 @@ class RateLimitService:
             extra={"event": "store_up", "policy": policy.name},
         )
 
+    def reset(self, scope: Scope, subject: str) -> list[str]:
+        """Forget ``subject``'s usage for every policy of ``scope`` (in the store and in
+        any fallback), e.g. support unblocking a customer. Returns the policies reset."""
+        names = []
+        for policy in self._policies:
+            if policy.scope is not scope:
+                continue
+            key = self.key(policy, subject)
+            policy.limiter.reset(key)
+            if policy.fallback is not None:
+                policy.fallback.reset(key)
+            names.append(policy.name)
+        return names
+
     def _verdict(self, checks: list[tuple[Policy, str, int]], decisions: list[Decision]) -> Verdict:
         results = []
         for (policy, _, _), decision in zip(checks, decisions, strict=False):

@@ -127,3 +127,25 @@ def test_mixed_algorithms_on_redis_check_one_by_one(redis_client: redis.Redis, p
     assert c.get("/api/info").json()["redis_batch"] is False  # one script can't do both
     codes = [c.get("/api/hello", headers={"x-user-id": "mixed"}).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_admin_reset_clears_the_key_in_redis(redis_client: redis.Redis, prefix: str) -> None:
+    settings = Settings(
+        backend=Backend.REDIS,
+        redis_url=REDIS_URL,
+        key_prefix=prefix,
+        user_limit=LimitSpec(1, 60),
+        redis_timeout=5.0,
+        admin_token="t0ken",
+    )
+    a, b = TestClient(create_app(settings)), TestClient(create_app(settings))
+    user = {"x-user-id": "stuck"}
+    assert a.get("/api/hello", headers=user).status_code == 200
+    assert b.get("/api/hello", headers=user).status_code == 429
+    reset = a.post(
+        "/api/admin/reset",
+        json={"scope": "user", "subject": "stuck"},
+        headers={"authorization": "Bearer t0ken"},
+    )
+    assert reset.status_code == 200
+    assert b.get("/api/hello", headers=user).status_code == 200  # the other server sees it

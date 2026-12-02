@@ -81,6 +81,9 @@ class Settings:
     memory_max_keys: int = 100_000
     # If set, /api/metrics needs "Authorization: Bearer <token>". Unset: public.
     metrics_token: str | None = field(default=None, repr=False)  # keep it out of logs
+    # If set, POST /api/admin/reset (with this bearer token) can clear a user's or IP's
+    # usage. Unset: the endpoint doesn't exist.
+    admin_token: str | None = field(default=None, repr=False)
     fail_open: bool = True
     log_format: str = "text"  # "text" or "json" (one JSON object per line)
     log_level: str = "INFO"
@@ -165,6 +168,7 @@ class Settings:
                 local_fallback=read("LOCAL_FALLBACK", _flag, defaults.local_fallback),
                 memory_max_keys=read("MEMORY_MAX_KEYS", _positive_int, defaults.memory_max_keys),
                 metrics_token=env.get("METRICS_TOKEN") or None,
+                admin_token=env.get("ADMIN_TOKEN") or None,
                 fail_open=read("FAIL_OPEN", _flag, defaults.fail_open),
                 log_format=read("LOG_FORMAT", _one_of(LOG_FORMATS, str.lower), defaults.log_format),
                 log_level=read("LOG_LEVEL", _one_of(LOG_LEVELS, str.upper), defaults.log_level),

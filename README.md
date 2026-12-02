@@ -253,6 +253,7 @@ limit.
 | `TRUSTED_IP_HEADER` | none | proxy header to read the client IP from (`x-real-ip` on Vercel) |
 | `TRUSTED_PROXY_HOPS` | `1` | how many of your proxies append to that header; the client IP is that many entries from the right |
 | `IP_ALLOWLIST` | none | IPs or CIDR ranges that skip limiting, e.g. `10.0.0.0/8, 192.0.2.7` |
+| `ADMIN_TOKEN` | none | if set, enables `POST /api/admin/reset` (with `Authorization: Bearer <token>`) |
 | `METRICS_TOKEN` | none | if set, `/api/metrics` needs `Authorization: Bearer <token>` |
 | `MEMORY_MAX_KEYS` | `100000` | most keys each in-memory limiter keeps; least recently used are dropped past it |
 | `LOCAL_FALLBACK` | `true` | when Redis is unreachable, limit per server from memory |
