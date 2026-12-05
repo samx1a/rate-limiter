@@ -193,3 +193,35 @@ def test_weight_scales_every_policy_cost() -> None:
     assert not svc.check(Identity(ip="1.2.3.4", user="alice"), weight=4).allowed
     with pytest.raises(ValueError, match="weight must be >= 1"):
         svc.check(Identity(ip="1.2.3.4"), weight=0)
+
+
+def test_a_failed_batch_goes_straight_to_the_fallbacks() -> None:
+    """The batch is one call to one store. If it failed, calling the store again per
+    policy would only add a timeout each while it's down."""
+    clock = FakeClock()
+    store = SwitchableLimiter()
+    store.up = False
+
+    def batch(checks: object) -> list[Decision]:
+        raise LimiterUnavailable("timed out")
+
+    svc = RateLimitService(
+        [
+            Policy("ip", Scope.IP, store, period=1, fallback=TokenBucket(5, 1.0, clock)),
+            Policy("user", Scope.USER, store, period=1, fallback=TokenBucket(2, 1.0, clock)),
+        ],
+        batch=batch,
+    )
+    calls = 0
+    original = store.hit
+
+    def counting_hit(key: str, cost: int = 1) -> Decision:
+        nonlocal calls
+        calls += 1
+        return original(key, cost)
+
+    store.hit = counting_hit  # type: ignore[method-assign]
+    verdict = svc.check(Identity(ip="1.2.3.4", user="alice"))
+    assert verdict.allowed and verdict.degraded
+    assert [r.decision.remaining for r in verdict.results] == [4, 1]  # from the fallbacks
+    assert calls == 0

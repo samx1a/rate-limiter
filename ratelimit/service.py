@@ -137,17 +137,23 @@ class RateLimitService:
                 continue  # anonymous request: user limits do not apply
             checks.append((policy, self.key(policy, subject), policy.cost * weight))
 
+        store_down: LimiterUnavailable | None = None
         if self._batch is not None and len(checks) > 1:
             try:
                 decisions = self._batch([(p.limiter, key, cost) for p, key, cost in checks])
-            except LimiterUnavailable:
-                pass  # check one by one below, which knows each policy's fallback
+            except LimiterUnavailable as exc:
+                # Go one by one below, which knows each policy's fallback. Don't ask
+                # the store again on the way: it's one store, it just failed, and on a
+                # timeout each extra call would add another full timeout.
+                store_down = exc
             else:
                 return self._verdict(checks, decisions)
         results: list[PolicyResult] = []
         degraded = False
         for policy, key, cost in checks:
             try:
+                if store_down is not None:
+                    raise store_down
                 decision = policy.limiter.hit(key, cost)
             except LimiterUnavailable as exc:
                 self._mark_down(policy, exc)
