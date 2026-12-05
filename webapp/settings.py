@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
@@ -168,7 +169,7 @@ class Settings:
                 user_algorithm=read("USER_ALGORITHM", _choice(Algorithm), None),
                 ip_limit=read("IP_LIMIT", parse_limit, defaults.ip_limit),
                 user_limit=read("USER_LIMIT", parse_limit, defaults.user_limit),
-                trusted_ip_header=env.get("TRUSTED_IP_HEADER") or None,
+                trusted_ip_header=read("TRUSTED_IP_HEADER", _header_name, None),
                 trusted_proxy_hops=read(
                     "TRUSTED_PROXY_HOPS", _positive_int, defaults.trusted_proxy_hops
                 ),
@@ -243,6 +244,22 @@ def _origins(value: str) -> tuple[str, ...]:
         ):
             raise ValueError(f"{origin!r} isn't an origin like https://app.example.com")
     return origins
+
+
+# The characters HTTP allows in a header name (RFC 9110 "token").
+_HEADER_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
+
+
+def _header_name(value: str) -> str | None:
+    """A header name like ``x-real-ip``, lowercased. A typo here (a stray colon, a
+    space) would never match any request, so per-IP limits would silently key on
+    the proxy's address instead; better to refuse to start."""
+    name = value.strip()
+    if not name:
+        return None
+    if not _HEADER_NAME.fullmatch(name):
+        raise ValueError("expected a header name like x-real-ip")
+    return name.lower()
 
 
 def _millis(value: str) -> float:

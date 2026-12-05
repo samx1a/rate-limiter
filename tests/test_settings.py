@@ -62,6 +62,8 @@ def test_every_variable_is_read() -> None:
         ("BREAKER_THRESHOLD", "0", "must be >= 1"),
         ("BREAKER_THRESHOLD", "three", "expected a whole number"),
         ("BREAKER_COOLDOWN_MS", "-5", "must be > 0"),
+        ("TRUSTED_IP_HEADER", "X-Real-IP:", "expected a header name"),
+        ("TRUSTED_IP_HEADER", "x real ip", "expected a header name"),
     ],
 )
 def test_bad_values_name_the_variable(name: str, value: str, message: str) -> None:
@@ -135,3 +137,8 @@ def test_cors_origins() -> None:
     assert s.cors_origins == ("https://a.example.com", "http://localhost:3000")
     with pytest.raises(ConfigError, match="isn't an origin"):
         Settings.from_env({"CORS_ORIGINS": "https://a.example.com/app"})
+
+
+def test_trusted_ip_header_is_trimmed_and_lowercased() -> None:
+    assert Settings.from_env({"TRUSTED_IP_HEADER": " X-Real-IP "}).trusted_ip_header == "x-real-ip"
+    assert Settings.from_env({"TRUSTED_IP_HEADER": ""}).trusted_ip_header is None
