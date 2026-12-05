@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased
+
+Breaking:
+
+- `ratelimit_memory_evictions` is now `ratelimit_memory_evictions_total`, typed as a
+  counter (it only ever went up).
+- `/api/info` writes limits the way you'd configure them (`60/1m`, not `60/60s`).
+
+Fixed:
+
+- A Redis that answers but can't serve (out of memory, read-only after a failover,
+  CLUSTERDOWN, TRYAGAIN, BUSY) is treated as down and the fallback decides, instead
+  of a 500 on every request.
+- After a failed batch check, the fallbacks decide straight away instead of asking
+  Redis again per limit (up to three timeouts on one request).
+- Admin reset clears the local fallback even while Redis is down.
+- Calls already in flight when the breaker opens no longer restart its cooldown.
+- `/api/ready` is a 503, not a 500, for any Redis error (a bad ACL, say).
+- Failed limit checks are recorded in the latency histogram.
+- Allowlisted responses are `Cache-Control: no-store` too.
+
+New:
+
+- `ratelimit_breaker_opens_total`, and `# HELP` lines for every metric.
+- A port in the trusted IP header (`203.0.113.9:51234`, `[2001:db8::1]:443`) is fine.
+- Limits can spell out their units: `100/5 minutes`.
+- 404, 405 and 422 are problem documents like every other error.
+- `/docs` has an `X-User-Id` field and lists the 400 and the metrics 401.
+
+Config checks at startup:
+
+- `TRUSTED_IP_HEADER` must be a header name; `REDIS_URL` must be `redis://`,
+  `rediss://` or `unix://` (the error doesn't repeat the URL or its password).
+- A warning when different IP and user algorithms quietly turn batching off.
+- Admin reset refuses a subject that could never match a key.
+
+Testing and tooling:
+
+- CI runs the tests on the oldest allowed dependencies, and builds, installs and
+  serves the wheel on every push.
+- Property tests for the circuit breaker (a state machine) and for the rounded
+  `Retry-After` header.
+- A test that every link and file mentioned in the docs exists.
+- The smoke test checks the live site is on Redis and reads the user limit from
+  `/api/info`.
+- `make test-redis` starts the test Redis if needed; the load test refuses
+  arguments that can't produce a result.
+
 ## 0.3.0 (2026-12-05)
 
 Breaking:
