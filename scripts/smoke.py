@@ -40,7 +40,10 @@ def get(base: str, path: str, headers: dict[str, str] | None = None) -> tuple[in
             with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
                 return response.status, response.headers, response.read()
         except urllib.error.HTTPError as error:
-            return error.code, error.headers, error.read()
+            # An HTTPError is also the open response; close it, or the connection leaks
+            # (Python 3.14+ reports that as a ResourceWarning).
+            with error:
+                return error.code, error.headers, error.read()
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             if attempt == 2:
                 raise Unreachable(f"{path}: {error}") from error
