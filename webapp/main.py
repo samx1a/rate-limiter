@@ -117,6 +117,12 @@ _LIMIT_HEADERS = {
 }
 # Shown in /docs so API users can see the 429 and 503 shapes without triggering them.
 LIMITED_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: {
+        "description": "X-User-Id is malformed. Still counts against the IP limit.",
+        "content": openapi_example(
+            Problem(400, "invalid_user_id", "X-User-Id must be 1-64 characters: ...")
+        ),
+    },
     429: {
         "description": "Rate limited. Wait Retry-After seconds before trying again.",
         "headers": {**_LIMIT_HEADERS, "Retry-After": _header("Seconds to wait")},

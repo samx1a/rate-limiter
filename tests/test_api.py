@@ -386,6 +386,12 @@ def test_no_cors_headers_unless_configured() -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
+def test_openapi_documents_the_400_for_a_bad_user_id() -> None:
+    responses = client().get("/openapi.json").json()["paths"]["/api/report"]["get"]["responses"]
+    example = responses["400"]["content"]["application/problem+json"]["example"]
+    assert example["error"] == "invalid_user_id"
+
+
 def test_openapi_describes_the_response_bodies() -> None:
     schema = client().get("/openapi.json").json()
     ok = schema["paths"]["/api/hello"]["get"]["responses"]["200"]["content"]["application/json"]
