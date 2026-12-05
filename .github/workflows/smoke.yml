@@ -1,0 +1,30 @@
+# Checks the live site twice a day and after every push to main (once Vercel has had a
+# minute to deploy). CI tests the code; this tests the deployment: Redis reachable,
+# breaker closed, limits enforced. A failed run means something broke in production.
+name: Live smoke test
+
+on:
+  schedule:
+    - cron: "23 */12 * * *"  # twice a day
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Wait for the deploy from this push
+        if: github.event_name == 'push'
+        run: sleep 90
+      - name: Smoke test https://rate-limiter-lac.vercel.app
+        run: python3 scripts/smoke.py
