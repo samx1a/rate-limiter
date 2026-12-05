@@ -53,6 +53,9 @@ pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = ["redis: needs a running Redis server (REDIS_URL)"]
+# A warning is a bug report that nobody reads. The duplicate OpenAPI operation ids only
+# showed up as a warning, so warnings fail the run instead of scrolling past.
+filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
