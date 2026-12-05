@@ -53,3 +53,48 @@ def test_the_package_exports_what_the_readme_uses() -> None:
 
     for name in ("TokenBucket", "FakeClock", "LimitSpec", "build_limiter", "RateLimitService"):
         assert name in ratelimit.__all__
+
+
+DOCS = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "SECURITY.md", *ROOT.glob("docs/*.md")]
+# [text](target) links that aren't web addresses or in-page anchors
+LINK = re.compile(r"\]\((?!https?://|mailto:|#)([^)#\s]+)")
+# `some/file.py` or `tests/test_x.py::test_name` written in docs or docstrings
+FILE_MENTION = re.compile(
+    # not part of a URL: nothing path-like right before it
+    r"(?<![\w./:-])((?:[\w*-]+/)+[\w.*-]+\.(?:py|lua|md|ya?ml|json|toml|html))(?:::(\w+))?"
+)
+
+
+def broken_references(path: Path) -> list[str]:
+    text = path.read_text()
+    broken = [target for target in LINK.findall(text) if not (path.parent / target).exists()]
+    for mention, function in FILE_MENTION.findall(text):
+        base = ROOT if (ROOT / mention.split("/")[0]).exists() else path.parent
+        matches = list(base.glob(mention))
+        if not matches or (function and f"def {function}(" not in matches[0].read_text()):
+            broken.append(mention + (f"::{function}" if function else ""))
+    return broken
+
+
+@pytest.mark.parametrize("path", DOCS, ids=lambda p: str(p.relative_to(ROOT)))
+def test_links_and_file_mentions_in_the_docs_resolve(path: Path) -> None:
+    assert broken_references(path) == []
+
+
+def test_file_mentions_in_source_docstrings_resolve() -> None:
+    sources = [*ROOT.glob("ratelimit/**/*.py"), *ROOT.glob("webapp/*.py")]
+    broken = {str(p.relative_to(ROOT)): broken_references(p) for p in sources}
+    assert {path: refs for path, refs in broken.items() if refs} == {}
+
+
+def test_the_reference_check_catches_a_broken_one(tmp_path: Path) -> None:
+    doc = tmp_path / "x.md"
+    doc.write_text(
+        "See [gone](nope.md), `tests/test_nope.py` and "
+        "`tests/test_docs.py::test_that_does_not_exist`."
+    )
+    assert broken_references(doc) == [
+        "nope.md",
+        "tests/test_nope.py",
+        "tests/test_docs.py::test_that_does_not_exist",
+    ]
