@@ -84,6 +84,12 @@ class CircuitBreaker:
     def record_failure(self) -> None:
         with self._lock:
             self._failures += 1
-            if self._trial_running or self._failures >= self._threshold:
+            if self._trial_running:
+                self._opened_at = self._clock.now()  # the trial failed: another cooldown
+                self._trial_running = False
+            elif self._opened_at is None and self._failures >= self._threshold:
                 self._opened_at = self._clock.now()
-            self._trial_running = False
+            # Already open: this is a call that started before it opened and only
+            # just timed out. It says nothing new, so it doesn't restart the cooldown.
+            # (With a 250 ms timeout and a busy server, dozens of those land right
+            # after the breaker opens.)

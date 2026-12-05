@@ -109,3 +109,13 @@ def test_retry_after_counts_down_the_cooldown() -> None:
     assert breaker.retry_after() == 1.5
     clock.advance(1.5)
     assert breaker.retry_after() == 0  # half-open: a trial may go now
+
+
+def test_late_failures_from_calls_already_in_flight_do_not_extend_the_cooldown() -> None:
+    breaker, clock = make(threshold=2, cooldown=5)
+    breaker.record_failure()
+    breaker.record_failure()  # opens at t=0
+    clock.advance(4)
+    breaker.record_failure()  # a call that started before it opened, timing out now
+    clock.advance(1)
+    assert breaker.state is BreakerState.HALF_OPEN  # cooldown still counted from t=0
