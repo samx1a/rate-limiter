@@ -78,6 +78,7 @@ tests.
 |-------------|--------------|
 | Redis slow | each call times out after `REDIS_TIMEOUT_MS` (250 ms) |
 | Redis down | after `BREAKER_THRESHOLD` (3) failures in a row the breaker opens and calls fail instantly; every `BREAKER_COOLDOWN_MS` (5 s) one request tries Redis again |
+| Redis up but refusing (out of memory, read-only replica after a failover, cluster down, a script hogging it) | treated as down too: same breaker, same fallback |
 | ...meanwhile | each server limits from memory (`LOCAL_FALLBACK`), so up to N× the limit across N servers; or fails open; or returns 503 |
 | too many connections | each server's pool is capped (`REDIS_MAX_CONNECTIONS`); a request waits up to the timeout for a free one |
 | a script bug | a real error, not "Redis is down": it propagates as a 500 so it gets noticed |

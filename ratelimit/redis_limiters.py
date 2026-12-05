@@ -18,6 +18,7 @@ from typing import Any, TypeVar
 
 import redis
 from redis.backoff import NoBackoff
+from redis.exceptions import ClusterDownError, OutOfMemoryError, ReadOnlyError, TryAgainError
 from redis.retry import Retry
 
 from ratelimit.breaker import CircuitBreaker
@@ -39,6 +40,28 @@ def script_source(algorithm: str, driver: str = "single") -> str:
 def load_script(client: redis.Redis, algorithm: str, driver: str = "single") -> Any:
     # register_script runs via EVALSHA and reloads the script if Redis lost it (NOSCRIPT).
     return client.register_script(script_source(algorithm, driver))
+
+
+def is_unavailable(exc: BaseException) -> bool:
+    """Is this Redis error "can't serve you right now" rather than a bug?
+
+    Unreachable and too slow, obviously. But Redis can also answer and still refuse:
+    out of memory (OOM), a replica that was promoted late or not at all (READONLY),
+    a cluster or primary that's down (CLUSTERDOWN, MASTERDOWN), a slot moving
+    (TRYAGAIN), or another script hogging the server (BUSY). For a limiter those are
+    an outage like any other: use the fallback, don't turn every request into a 500.
+    """
+    if isinstance(
+        exc,
+        redis.ConnectionError
+        | redis.TimeoutError
+        | OutOfMemoryError
+        | ReadOnlyError
+        | ClusterDownError
+        | TryAgainError,
+    ):
+        return True
+    return isinstance(exc, redis.ResponseError) and str(exc).startswith("BUSY")
 
 
 def _ms_to_s(value: Any) -> float:
@@ -102,24 +125,25 @@ class _RedisLimiter:
         return "" if self._now_ms is None else repr(float(self._now_ms()))
 
     def _call(self, fn: Callable[[], R]) -> R:
-        """Call Redis through the breaker. Unreachable or too slow becomes
-        ``LimiterUnavailable``; the service decides whether to fail open or closed."""
+        """Call Redis through the breaker. Unreachable, too slow or refusing to serve
+        (see ``is_unavailable``) becomes ``LimiterUnavailable``; the service decides
+        whether to fail open or closed."""
         breaker = self._breaker
         if breaker is not None and not breaker.allow():
             raise LimiterUnavailable("circuit open: not calling Redis for now")
         try:
             result = fn()
-        except (redis.ConnectionError, redis.TimeoutError) as exc:
+        except BaseException as exc:
+            if not is_unavailable(exc):
+                # Redis answered (e.g. a script error): it's up. These are real bugs
+                # and propagate, but the breaker must still hear back or a half-open
+                # trial would never finish.
+                if breaker is not None:
+                    breaker.record_success()
+                raise
             if breaker is not None:
                 breaker.record_failure()
             raise LimiterUnavailable(str(exc)) from exc
-        except BaseException:
-            # Redis answered (e.g. a script error): it's up. These are real bugs and
-            # propagate, but the breaker must still hear back or a half-open trial
-            # would never finish.
-            if breaker is not None:
-                breaker.record_success()
-            raise
         if breaker is not None:
             breaker.record_success()
         return result

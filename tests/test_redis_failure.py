@@ -12,7 +12,7 @@ from ratelimit.breaker import BreakerState, CircuitBreaker
 from ratelimit.decision import LimiterUnavailable
 from ratelimit.limits import LimitSpec
 from ratelimit.redis_limiters import RedisTokenBucket, connect
-from webapp.main import create_app
+from webapp.main import build_service, create_app
 from webapp.settings import Backend, Settings
 
 DEAD_REDIS = "redis://127.0.0.1:1/0"  # nothing listens on port 1
@@ -193,3 +193,50 @@ def test_degraded_decisions_say_so_in_server_timing() -> None:
 
 def test_head_on_ready_reports_503_while_redis_is_down() -> None:
     assert TestClient(create_app(settings(fail_open=True))).head("/api/ready").status_code == 503
+
+
+class RefusingRedis(FlakyRedis):
+    """Answers every call with an error reply, like a Redis that's up but can't serve."""
+
+    def __init__(self, error: redis.RedisError) -> None:
+        super().__init__()
+        self.error = error
+
+    def register_script(self, source: str) -> Any:
+        def run(keys: list[str], args: list[Any]) -> list[Any]:
+            self.calls += 1
+            raise self.error
+
+        return run
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        redis.exceptions.OutOfMemoryError("command not allowed when used memory > 'maxmemory'"),
+        redis.exceptions.ReadOnlyError("You can't write against a read only replica."),
+        redis.exceptions.ClusterDownError("The cluster is down"),
+        redis.exceptions.MasterDownError("Link with MASTER is down"),
+        redis.exceptions.TryAgainError("Multiple keys request during rehashing of slot"),
+        redis.ResponseError("BUSY Redis is busy running a script."),
+    ],
+    ids=["OOM", "READONLY", "CLUSTERDOWN", "MASTERDOWN", "TRYAGAIN", "BUSY"],
+)
+def test_redis_that_answers_but_cannot_serve_counts_as_down(error: redis.RedisError) -> None:
+    client = RefusingRedis(error)
+    breaker = CircuitBreaker(threshold=2, cooldown=5, clock=FakeClock())
+    bucket = RedisTokenBucket(client, 5, 1.0, breaker=breaker)  # type: ignore[arg-type]
+    for _ in range(3):
+        with pytest.raises(LimiterUnavailable):
+            bucket.hit("k")
+    assert client.calls == 2  # and it trips the breaker like any outage
+    assert breaker.state is BreakerState.OPEN
+
+
+def test_a_full_redis_falls_back_instead_of_500s() -> None:
+    client = RefusingRedis(redis.exceptions.OutOfMemoryError("OOM command not allowed"))
+    s = settings(fail_open=False, local_fallback=True)
+    app = create_app(s, build_service(s, client))  # type: ignore[arg-type]
+    response = TestClient(app).get("/api/hello", headers={"x-user-id": "alice"})
+    assert response.status_code == 200
+    assert response.headers["Server-Timing"].endswith(';desc="degraded"')
