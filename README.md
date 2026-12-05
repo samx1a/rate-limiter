@@ -32,15 +32,16 @@ webapp/              FastAPI app, 429s + headers, the demo page
 loadtest/            load test tool, closed and open loop (results in docs/LOAD_TEST.md)
 bench/               micro-benchmarks for one limit check (docs/BENCHMARKS.md)
 examples/client.py   a client that backs off properly when it gets a 429
-tests/               358 tests: unit, property-based, Python vs Lua fuzzing, multi-process
-docs/                architecture, choosing an algorithm, load tests, benchmarks
+tests/               unit, property-based, Python vs Lua fuzzing, multi-process
+docs/                API, configuration, architecture, choosing an algorithm, load tests, benchmarks
 PROMPT.md            the spec and checklist I wrote before starting
 ```
 
 If you want the big picture first, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows
 one request through every layer and lists what happens when each piece fails.
 [docs/ALGORITHMS.md](docs/ALGORITHMS.md) compares the four algorithms and says when I'd
-pick each one.
+pick each one. [SECURITY.md](SECURITY.md) lists what it defends against and the
+trade-offs I made on purpose.
 
 ## The fixed window edge problem
 
@@ -131,28 +132,14 @@ if it's back. Without it, every request during an outage would still pay the 250
 
 ## Using the API
 
-`GET /api/metrics` returns counters in the Prometheus text format: allowed and blocked
-per policy, how often the Redis fallback kicked in, and a histogram of how long the
-limit check takes. The numbers are per server process, so on Vercel each instance has
-its own.
-
-`GET /api/health` only says the process is up. `GET /api/ready` also pings Redis and
-returns 503 if it can't reach it. I kept them separate on purpose: if a platform
-restarts servers based on the health check, a Redis outage shouldn't get every healthy
-server restarted.
-
-`GET /api/hello` is rate limited per IP (60 per minute) and per user (10 per 10
-seconds, token bucket). The user comes from an `X-User-Id` header. In a real app that
-would come from a login token, but a header keeps the demo simple.
-
-`GET /api/report` stands in for an expensive endpoint: each call counts as 5 requests
-against both limits. Not every request costs the server the same, so the limiter
-shouldn't treat them the same either.
-
-Here's a real response from the live site after using up a user's limit:
+`GET /api/hello` is limited per IP (60 a minute) and per user (10 per 10 seconds, token
+bucket); the user is whatever you put in `X-User-Id`. `GET /api/report` counts as 5
+requests at once, because not every request costs the server the same. Here's a real
+429 from the live site:
 
 ```
 HTTP/2 429
+content-type: application/problem+json
 ratelimit-limit: 10
 ratelimit-remaining: 0
 ratelimit-reset: 10
@@ -162,29 +149,20 @@ retry-after: 1
 {"type":"/problems/rate-limited","title":"Too Many Requests","status":429,"detail":"Too many requests. Slow down and retry later.","error":"rate_limited","policy":"user","retry_after":1}
 ```
 
-Errors use the standard "Problem Details" format (RFC 9457, `application/problem+json`),
-so generic HTTP tools know how to read them. `error` is the same thing as `type` but
-as a plain code that's easier to switch on.
+The `RateLimit-*` headers (IETF draft) describe whichever limit you're closest to, and
+every response has them, so a client can slow down before it's blocked. Errors use the
+standard Problem Details format. [`examples/client.py`](examples/client.py) shows how a
+client should react: wait `Retry-After` plus a little random jitter, so a crowd of
+blocked clients doesn't all come back in the same millisecond.
 
-[`examples/client.py`](examples/client.py) shows how a client should handle this:
-wait `Retry-After` seconds plus a bit of random jitter (so a crowd of blocked clients
-doesn't all come back in the same millisecond), and back off exponentially on network
-errors. Pointed at the demo it goes 10 requests straight through, then about one a
-second, without ever surfacing a 429.
+Where the client's IP comes from matters more than anything else here. By default it's
+the connection address; behind a proxy you name the header the proxy writes, and the IP
+is read from the end your proxy controls, not the end the client controls. IPv6 is
+limited per /64, since one connection usually owns billions of addresses.
 
-The `RateLimit-*` headers follow the IETF draft. They always describe whichever limit
-you're closest to hitting. Successful responses get them too, so a client can slow down
-before it gets blocked.
-
-For the IP, the app uses the socket address unless you tell it to trust a proxy header.
-On Vercel I set `TRUSTED_IP_HEADER=x-real-ip`, since Vercel overwrites that header
-itself. Sending a fake `X-Forwarded-For` to the live site doesn't change your IP (I
-checked). If you use `X-Forwarded-For` instead, the IP is read from the right end,
-because proxies append to it and everything on the left is whatever the client sent.
-
-IPv6 clients are limited per /64 network instead of per address. A home connection or
-a cloud server usually gets a whole /64 to itself, which is billions of addresses, so
-limiting each address on its own would let someone pick a fresh one for every request.
+Every endpoint (health, readiness, metrics, the admin reset), the headers, and the
+error types are in [docs/API.md](docs/API.md), and `/docs` on a running server has the
+interactive version.
 
 ## Does it actually work
 
@@ -267,32 +245,16 @@ runs, and `make` lists the rest. `make up` (or `docker compose up --build`) star
 app servers sharing one Redis on ports 8001 and 8002, so you can watch them share a
 limit.
 
+The settings people usually change:
+
 | Setting | Default | What it does |
 |---------|---------|--------------|
-| `RATE_LIMIT_BACKEND` | `redis` if `REDIS_URL` is set, else `memory` | where the counts live |
-| `REDIS_URL` | none | Redis connection string (`rediss://` for TLS) |
+| `REDIS_URL` | none | Redis connection string; without it limits are per server |
 | `RATE_LIMIT_ALGORITHM` | `token_bucket` | `fixed_window`, `sliding_window`, `sliding_counter` or `token_bucket` |
-| `IP_ALGORITHM`, `USER_ALGORITHM` | same as above | use a different algorithm for one limit (Redis batching needs them to match) |
-| `IP_LIMIT` | `60/1m` | per-IP limit, written like `10/s`, `100/1m`, `5/30s` |
-| `USER_LIMIT` | `10/10s` | per-user limit |
-| `TRUSTED_IP_HEADER` | none | proxy header to read the client IP from (`x-real-ip` on Vercel) |
-| `TRUSTED_PROXY_HOPS` | `1` | how many of your proxies append to that header; the client IP is that many entries from the right |
-| `CORS_ORIGINS` | none | browser origins allowed to call the API cross-site; the RateLimit headers are exposed to them |
-| `IP_ALLOWLIST` | none | IPs or CIDR ranges that skip limiting, e.g. `10.0.0.0/8, 192.0.2.7` |
-| `ADMIN_TOKEN` | none | if set, enables `POST /api/admin/reset` (with `Authorization: Bearer <token>`) |
-| `METRICS_TOKEN` | none | if set, `/api/metrics` needs `Authorization: Bearer <token>` |
-| `MEMORY_MAX_KEYS` | `100000` | most keys each in-memory limiter keeps; least recently used are dropped past it |
-| `LOCAL_FALLBACK` | `true` | when Redis is unreachable, limit per server from memory |
-| `FAIL_OPEN` | `true` | with no local fallback, allow requests when Redis is unreachable |
-| `REDIS_TIMEOUT_MS` | `250` | per-command Redis timeout |
-| `REDIS_MAX_CONNECTIONS` | `10` | connection pool size per server process |
-| `REDIS_BATCH` | `true` | check both limits in one script (turn off on Redis Cluster) |
-| `BREAKER_THRESHOLD` | `3` | failures in a row before the circuit breaker stops calling Redis |
-| `BREAKER_COOLDOWN_MS` | `5000` | how long it waits before letting one request try Redis again |
-| `RATE_LIMIT_PREFIX` | `rl` | prefix for Redis keys |
-| `RATELIMIT_HEADERS` | `legacy` | `legacy` (RateLimit-Limit/-Remaining/-Reset), `draft` (the newer structured `RateLimit` + `RateLimit-Policy`) or `both` |
-| `LOG_FORMAT` | `text` | `json` for one JSON object per line (outage events get `event` and `policy` fields) |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `IP_LIMIT` / `USER_LIMIT` | `60/1m` / `10/10s` | written like `10/s`, `100/1m`, `5/30s` |
+| `TRUSTED_IP_HEADER` | none | header your proxy puts the client IP in (`x-real-ip` on Vercel) |
+
+All of them (there are about 25) are in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## What I'd change at a bigger scale
 

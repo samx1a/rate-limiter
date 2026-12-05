@@ -1,5 +1,5 @@
 """Docs can't quietly fall behind the code: every setting the app reads must be in
-the README's settings table and in .env.example."""
+docs/CONFIGURATION.md and in .env.example, and the README's code example must run."""
 
 import re
 from pathlib import Path
@@ -17,11 +17,10 @@ def test_found_the_settings() -> None:
 
 
 @pytest.mark.parametrize("name", VARIABLES)
-def test_setting_is_in_the_readme_table(name: str) -> None:
-    table_rows = [
-        line for line in (ROOT / "README.md").read_text().splitlines() if line.startswith("|")
-    ]
-    assert any(f"`{name}`" in row for row in table_rows), f"{name} missing from README settings"
+def test_setting_is_in_the_configuration_table(name: str) -> None:
+    doc = (ROOT / "docs" / "CONFIGURATION.md").read_text()
+    table_rows = [line for line in doc.splitlines() if line.startswith("|")]
+    assert any(f"`{name}`" in row for row in table_rows), f"{name} missing from CONFIGURATION.md"
 
 
 @pytest.mark.parametrize("name", VARIABLES)
