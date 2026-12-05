@@ -22,13 +22,14 @@ lint: ## format check, lint, types
 test: ## tests; Redis ones skip if no Redis
 	uv run pytest
 
-redis: ## start a throwaway Redis on REDIS_PORT (6399) just for tests
-	redis-server --port $(REDIS_PORT) --save "" --appendonly no --daemonize yes
+redis: ## start a throwaway Redis on REDIS_PORT (6399) just for tests, if it isn't up
+	@redis-cli -p $(REDIS_PORT) ping >/dev/null 2>&1 || \
+	  redis-server --port $(REDIS_PORT) --save "" --appendonly no --daemonize yes
 
-test-redis: ## every test against the throwaway Redis
+test-redis: redis ## every test against the throwaway Redis (started if needed)
 	REDIS_URL=$(TEST_REDIS) REQUIRE_REDIS=1 REDIS_DISPOSABLE=1 uv run pytest
 
-cov: ## tests with a coverage report
+cov: redis ## tests with a coverage report
 	REDIS_URL=$(TEST_REDIS) REDIS_DISPOSABLE=1 uv run pytest --cov
 
 check: lint test-redis ## what CI runs
