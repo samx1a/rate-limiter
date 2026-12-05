@@ -25,7 +25,8 @@ import re
 from collections.abc import Mapping
 
 USER_HEADER = "x-user-id"
-_USER_ID = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
+USER_ID_PATTERN = r"^[A-Za-z0-9_.@-]{1,64}$"
+_USER_ID = re.compile(USER_ID_PATTERN)
 
 
 class InvalidIdentity(ValueError):

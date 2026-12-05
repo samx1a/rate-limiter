@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ratelimit.limits import Algorithm, LimitSpec
+from webapp import identity
 from webapp.main import create_app
 from webapp.settings import Backend, Settings
 
@@ -390,6 +391,14 @@ def test_openapi_documents_the_400_for_a_bad_user_id() -> None:
     responses = client().get("/openapi.json").json()["paths"]["/api/report"]["get"]["responses"]
     example = responses["400"]["content"]["application/problem+json"]["example"]
     assert example["error"] == "invalid_user_id"
+
+
+def test_openapi_lets_you_send_a_user_id() -> None:
+    paths = client().get("/openapi.json").json()["paths"]
+    for path in ("/api/hello", "/api/report"):
+        (param,) = paths[path]["get"]["parameters"]
+        assert (param["name"], param["in"]) == ("X-User-Id", "header")
+        assert param["schema"]["pattern"] == identity.USER_ID_PATTERN
 
 
 def test_openapi_describes_the_response_bodies() -> None:

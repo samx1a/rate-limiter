@@ -33,6 +33,7 @@ from ratelimit.service import BatchHit, Identity, Policy, RateLimitService, Scop
 from webapp import logs, schemas
 from webapp.headers import response_headers, whole_seconds
 from webapp.identity import (
+    USER_ID_PATTERN,
     InvalidIdentity,
     client_ip,
     is_allowlisted,
@@ -133,6 +134,20 @@ LIMITED_RESPONSES: dict[int | str, dict[str, Any]] = {
         "headers": {"Retry-After": _header("Seconds to wait")},
         "content": openapi_example(limiter_unavailable(5)),
     },
+}
+# The user id is read by hand in identify() (so a malformed one can still be counted
+# against the IP limit), which means FastAPI doesn't know about it. Declared here so
+# /docs has a field for it and "Try it out" can test the user limit.
+USER_HEADER_PARAMETER = {
+    "parameters": [
+        {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": False,
+            "description": "Who's asking. Adds a per-user limit on top of the per-IP one.",
+            "schema": {"type": "string", "pattern": USER_ID_PATTERN},
+        }
+    ]
 }
 DEMO_PAGE = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
@@ -593,7 +608,11 @@ def create_app(
         }
 
     @app.get(
-        "/api/hello", tags=["limited"], response_model=schemas.Hello, responses=LIMITED_RESPONSES
+        "/api/hello",
+        tags=["limited"],
+        response_model=schemas.Hello,
+        responses=LIMITED_RESPONSES,
+        openapi_extra=USER_HEADER_PARAMETER,
     )
     def hello(
         verdict: Limited, identity: Annotated[Identity, Depends(identify)], request: Request
@@ -607,7 +626,11 @@ def create_app(
         }
 
     @app.get(
-        "/api/report", tags=["limited"], response_model=schemas.Report, responses=LIMITED_RESPONSES
+        "/api/report",
+        tags=["limited"],
+        response_model=schemas.Report,
+        responses=LIMITED_RESPONSES,
+        openapi_extra=USER_HEADER_PARAMETER,
     )
     def report(verdict: Expensive) -> dict[str, Any]:
         """Stands in for a slow, expensive endpoint: each call counts as 5 requests."""
