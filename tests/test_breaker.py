@@ -119,3 +119,16 @@ def test_late_failures_from_calls_already_in_flight_do_not_extend_the_cooldown()
     breaker.record_failure()  # a call that started before it opened, timing out now
     clock.advance(1)
     assert breaker.state is BreakerState.HALF_OPEN  # cooldown still counted from t=0
+
+
+def test_counts_how_often_it_opened() -> None:
+    breaker, clock = make(threshold=2, cooldown=5)
+    breaker.record_failure()
+    assert breaker.opens == 0
+    breaker.record_failure()
+    breaker.record_failure()  # already open: not another opening
+    assert breaker.opens == 1
+    clock.advance(5)
+    assert breaker.allow()
+    breaker.record_failure()  # the trial failed: open again
+    assert breaker.opens == 2

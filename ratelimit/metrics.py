@@ -31,6 +31,7 @@ class Metrics:
         self._buckets = [0] * (len(LATENCY_BUCKETS_MS) + 1)  # last one is +Inf
         self._latency_sum_ms = 0.0
         self._gauges: dict[str, Callable[[], float]] = {}
+        self._read_counters: dict[str, Callable[[], float]] = {}
 
     def inc(self, name: str, amount: int = 1, **labels: str) -> None:
         key = (name, tuple(sorted(labels.items())))
@@ -41,6 +42,12 @@ class Metrics:
         """A value read fresh at render time, e.g. whether the breaker is open."""
         with self._lock:
             self._gauges[name] = read
+
+    def counter(self, name: str, read: Callable[[], float]) -> None:
+        """A counter kept somewhere else (e.g. how often the breaker opened), read at
+        render time. Like a gauge, but it only goes up, so Prometheus can rate() it."""
+        with self._lock:
+            self._read_counters[name] = read
 
     def observe_latency(self, ms: float) -> None:
         index = bisect.bisect_left(LATENCY_BUCKETS_MS, ms)
@@ -59,9 +66,13 @@ class Metrics:
             buckets = list(self._buckets)
             total_ms = self._latency_sum_ms
             gauges = sorted(self._gauges.items())
+            read_counters = sorted(self._read_counters.items())
         lines: list[str] = []
         for name, read in gauges:
             lines.append(f"# TYPE {name} gauge")
+            lines.append(f"{name} {read():g}")
+        for name, read in read_counters:
+            lines.append(f"# TYPE {name} counter")
             lines.append(f"{name} {read():g}")
         seen: set[str] = set()
         for (name, labels), count in counters:

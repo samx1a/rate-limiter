@@ -301,6 +301,9 @@ def create_app(
     if breaker is not None:
         b = breaker
         service.metrics.gauge("ratelimit_breaker_open", lambda: b.state is not BreakerState.CLOSED)
+        # The gauge only shows the state when scraped; a short outage can open and close
+        # between two scrapes. This counts every time it opened.
+        service.metrics.counter("ratelimit_breaker_opens_total", lambda: b.opens)
     # Keys held in process memory: the limiters themselves on the memory backend, the
     # fallbacks on Redis (0 until an outage). Lets you check the auto-sweep keeps it flat.
     in_memory = [

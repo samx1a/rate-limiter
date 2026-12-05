@@ -42,6 +42,7 @@ class CircuitBreaker:
         self._failures = 0
         self._opened_at: float | None = None
         self._trial_running = False
+        self.opens = 0  # times it has opened (a failed trial counts again)
 
     @property
     def state(self) -> BreakerState:
@@ -87,8 +88,10 @@ class CircuitBreaker:
             if self._trial_running:
                 self._opened_at = self._clock.now()  # the trial failed: another cooldown
                 self._trial_running = False
+                self.opens += 1
             elif self._opened_at is None and self._failures >= self._threshold:
                 self._opened_at = self._clock.now()
+                self.opens += 1
             # Already open: this is a call that started before it opened and only
             # just timed out. It says nothing new, so it doesn't restart the cooldown.
             # (With a 250 ms timeout and a busy server, dozens of those land right

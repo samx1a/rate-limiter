@@ -146,7 +146,11 @@ def test_breaker_state_shows_up_in_ready_and_metrics() -> None:
     for _ in range(3):  # default threshold: 3 failures in a row
         c.get("/api/hello")
     assert c.get("/api/ready").json()["breaker"] == "open"
-    assert "ratelimit_breaker_open 1" in c.get("/api/metrics").text
+    metrics = c.get("/api/metrics").text
+    assert "ratelimit_breaker_open 1" in metrics
+    assert (
+        "# TYPE ratelimit_breaker_opens_total counter\nratelimit_breaker_opens_total 1" in metrics
+    )
 
 
 def test_503_retry_after_matches_the_breaker_cooldown() -> None:
