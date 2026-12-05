@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.3.0 (2026-12-05)
+
+Breaking:
+
+- **Errors are RFC 9457 Problem Details** (`application/problem+json`) instead of
+  `{"detail": {...}}`. The `error`, `policy` and `retry_after` fields are still there,
+  now at the top level.
+
+Security:
+
+- `X-Forwarded-For` is read from the right end (`TRUSTED_PROXY_HOPS`), so a client
+  can't pick its own IP by prepending to it.
+- A malformed `X-User-Id` still counts against the IP limit.
+- `MEMORY_MAX_KEYS`: a hard cap on keys held in memory, so a flood of distinct clients
+  can't exhaust it.
+- The Redis password is kept out of `repr(Settings)`.
+- CSP allows exactly one script and one style block by hash: no `'unsafe-inline'`.
+- `METRICS_TOKEN` and `ADMIN_TOKEN` (constant-time checks).
+- CodeQL and ruff's security rules in CI; GitHub Actions pinned to commit SHAs;
+  `SECURITY.md`.
+
+New:
+
+- Different algorithms per limit (`IP_ALGORITHM`, `USER_ALGORITHM`).
+- `POST /api/admin/reset` to clear a user's or IP's usage.
+- `/api/hello` returns every limit in its body; the demo page shows both.
+- `cost_exceeds_limit`: its own error for a request bigger than the whole limit.
+- `CORS_ORIGINS`, exposing the RateLimit headers to browser apps.
+- `RATELIMIT_HEADERS=draft|both` for the newer structured `RateLimit` headers.
+- `LOG_FORMAT=json`, and an `X-Request-ID` on every response and log line.
+- Degraded (fallback) decisions are marked in `Server-Timing`.
+- `ratelimit` exports its algorithms and service for use as a library.
+- Load test `--warmup` and `--skew` (Zipf-distributed users).
+- A smoke test of the live site, run twice a day; a release workflow for version tags.
+
+Changed:
+
+- 503 `Retry-After` matches the circuit breaker's remaining cooldown.
+- Responses from limited endpoints are `Cache-Control: no-store`.
+- `HEAD` works on `/api/health` and `/api/ready`.
+- The OpenAPI schema describes every response body and groups the endpoints.
+- `/api/simulate` can be cached by the CDN.
+- The demo page doesn't rely on red vs green, has focus rings, respects reduced motion.
+- Startup warnings for a route that can never fit a limit, and for Vercel without
+  `TRUSTED_IP_HEADER`.
+
+Testing:
+
+- Python 3.15 in CI, weekly CI runs, warnings fail the test run, tests are type-checked.
+- Fuzz test of the batched Redis check against an all-or-nothing reference; thread
+  safety tests for the metrics and the whole service; every `pytest.raises` names its
+  error; every setting must be documented.
+
 ## 0.2.0 (2026-11-25)
 
 New:
