@@ -596,10 +596,27 @@ def warn_about_proxy_setup(settings: Settings, env: Mapping[str, str]) -> None:
         )
 
 
+def warn_about_batching(settings: Settings) -> None:
+    """REDIS_BATCH asks for one all-or-nothing round trip, but that needs one script,
+    so one algorithm. With two, it's quietly off: two round trips, and a request the
+    user limit blocks has already spent from the IP limit. Say so."""
+    algorithms = settings.algorithms
+    if settings.backend is Backend.REDIS and settings.redis_batch and not settings.batching:
+        log.warning(
+            "REDIS_BATCH is on, but the ip limit uses %s and the user limit %s, so they "
+            "can't share one script: batching is off. Use one algorithm for both, or set "
+            "REDIS_BATCH=false to silence this.",
+            algorithms["ip"],
+            algorithms["user"],
+            extra={"event": "config_warning"},
+        )
+
+
 def _app_from_env() -> FastAPI:
     settings = Settings.from_env()
     logs.configure(settings.log_format, settings.log_level)
     warn_about_proxy_setup(settings, os.environ)
+    warn_about_batching(settings)
     return create_app(settings)
 
 

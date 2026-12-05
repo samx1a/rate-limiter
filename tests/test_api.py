@@ -1,12 +1,13 @@
 import ipaddress
 import logging
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ratelimit.limits import LimitSpec
+from ratelimit.limits import Algorithm, LimitSpec
 from webapp.main import create_app
-from webapp.settings import Settings
+from webapp.settings import Backend, Settings
 
 
 def client(ip_limit: int = 100, user_limit: int = 3) -> TestClient:
@@ -252,6 +253,22 @@ def test_warns_on_vercel_without_a_trusted_ip_header(caplog: pytest.LogCaptureFi
         warn_about_proxy_setup(Settings(), {})  # not on Vercel
     assert len(caplog.records) == 1
     assert "TRUSTED_IP_HEADER=x-real-ip" in caplog.records[0].getMessage()
+
+
+def test_warns_when_mixed_algorithms_turn_batching_off(caplog: pytest.LogCaptureFixture) -> None:
+    from webapp.main import warn_about_batching
+
+    def redis(**overrides: Any) -> Settings:
+        return Settings(backend=Backend.REDIS, redis_url="redis://x:1/0", **overrides)
+
+    fixed = Algorithm.FIXED_WINDOW
+    with caplog.at_level(logging.WARNING, logger="webapp.main"):
+        warn_about_batching(redis())  # one algorithm: batched
+        warn_about_batching(redis(redis_batch=False, ip_algorithm=fixed))  # asked for none
+        warn_about_batching(Settings(ip_algorithm=fixed))  # memory: nothing to batch
+        warn_about_batching(redis(ip_algorithm=fixed))
+    assert len(caplog.records) == 1
+    assert "ip limit uses fixed_window and the user limit token_bucket" in caplog.text
 
 
 def test_memory_cap_applies_to_the_app_and_shows_in_metrics() -> None:
