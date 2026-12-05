@@ -9,6 +9,12 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+  # pyproject.toml and uv.lock must agree, or CI's `uv sync --locked` fails. This
+  # re-locks whenever pyproject.toml changes, so that can't be forgotten.
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.13.9  # same uv as the lockfile was made with
+    hooks:
+      - id: uv-lock
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
