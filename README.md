@@ -290,6 +290,7 @@ limit.
 | `BREAKER_THRESHOLD` | `3` | failures in a row before the circuit breaker stops calling Redis |
 | `BREAKER_COOLDOWN_MS` | `5000` | how long it waits before letting one request try Redis again |
 | `RATE_LIMIT_PREFIX` | `rl` | prefix for Redis keys |
+| `RATELIMIT_HEADERS` | `legacy` | `legacy` (RateLimit-Limit/-Remaining/-Reset), `draft` (the newer structured `RateLimit` + `RateLimit-Policy`) or `both` |
 | `LOG_FORMAT` | `text` | `json` for one JSON object per line (outage events get `event` and `policy` fields) |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 

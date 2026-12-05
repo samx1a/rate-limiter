@@ -31,7 +31,7 @@ from ratelimit.limits import Algorithm, LimitSpec, build_limiter
 from ratelimit.redis_limiters import build_redis_limiter, connect, hit_many
 from ratelimit.service import BatchHit, Identity, Policy, RateLimitService, Scope, Verdict
 from webapp import logs, schemas
-from webapp.headers import rate_limit_headers, whole_seconds
+from webapp.headers import response_headers, whole_seconds
 from webapp.identity import (
     InvalidIdentity,
     client_ip,
@@ -184,6 +184,7 @@ DEMO_CSP = "; ".join(
     ]
 )
 EXPOSED_HEADERS = (
+    "RateLimit",
     "RateLimit-Limit",
     "RateLimit-Remaining",
     "RateLimit-Reset",
@@ -389,7 +390,7 @@ def create_app(
         except LimiterUnavailable:
             return  # it's getting a 400 anyway
         if not verdict.allowed:
-            headers = rate_limit_headers(verdict, service.policies)
+            headers = response_headers(verdict, service.policies, settings.ratelimit_headers)
             raise too_many_requests("ip", int(headers.get("Retry-After", "0")) or None, headers)
 
     # A plain (sync) dependency: FastAPI runs it in a worker thread, so a slow
@@ -412,7 +413,7 @@ def create_app(
                 # ends, so say exactly that instead of inviting a retry every second.
                 wait = breaker.retry_after() if breaker is not None else 0.0
                 raise limiter_unavailable(max(1, whole_seconds(wait))) from exc
-            headers = rate_limit_headers(verdict, service.policies)
+            headers = response_headers(verdict, service.policies, settings.ratelimit_headers)
             # How long the limit check took, visible in browser dev tools. This is how the
             # Redis round trip was measured in production (see docs/LOAD_TEST.md).
             elapsed_ms = (time.perf_counter() - started) * 1000

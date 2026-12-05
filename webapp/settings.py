@@ -34,6 +34,7 @@ class Backend(StrEnum):
 
 
 LOG_FORMATS = ("text", "json")
+HEADER_STYLES = ("legacy", "draft", "both")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 DEFAULT_IP_LIMIT = LimitSpec(60, 60)  # 60 per minute per IP
@@ -88,6 +89,9 @@ class Settings:
     admin_token: str | None = field(default=None, repr=False)
     fail_open: bool = True
     log_format: str = "text"  # "text" or "json" (one JSON object per line)
+    # Which rate limit headers to send: "legacy" RateLimit-Limit/-Remaining/-Reset,
+    # "draft" (the newer structured RateLimit + RateLimit-Policy) or "both".
+    ratelimit_headers: str = "legacy"
     log_level: str = "INFO"
 
     def __post_init__(self) -> None:
@@ -97,6 +101,8 @@ class Settings:
             raise ValueError("the naive counter has no Redis version")
         if self.redis_timeout <= 0:
             raise ValueError("redis_timeout must be > 0 seconds")
+        if self.ratelimit_headers not in HEADER_STYLES:
+            raise ValueError(f"ratelimit_headers must be one of {HEADER_STYLES}")
         if self.log_format not in LOG_FORMATS or self.log_level not in LOG_LEVELS:
             raise ValueError(f"log_format must be one of {LOG_FORMATS}, level one of {LOG_LEVELS}")
         if self.breaker_threshold < 1 or self.breaker_cooldown <= 0:
@@ -174,6 +180,11 @@ class Settings:
                 admin_token=env.get("ADMIN_TOKEN") or None,
                 fail_open=read("FAIL_OPEN", _flag, defaults.fail_open),
                 log_format=read("LOG_FORMAT", _one_of(LOG_FORMATS, str.lower), defaults.log_format),
+                ratelimit_headers=read(
+                    "RATELIMIT_HEADERS",
+                    _one_of(HEADER_STYLES, str.lower),
+                    defaults.ratelimit_headers,
+                ),
                 log_level=read("LOG_LEVEL", _one_of(LOG_LEVELS, str.upper), defaults.log_level),
             )
         except ConfigError:

@@ -92,3 +92,32 @@ def test_whole_seconds_ignores_float_noise() -> None:
     assert whole_seconds(2.01) == 3
     assert whole_seconds(0) == 0
     assert rate_limit_headers(Verdict(True, ()), []) == {}
+
+
+def test_draft_style_sends_structured_fields() -> None:
+    c = TestClient(
+        create_app(
+            Settings(
+                ip_limit=LimitSpec(60, 60),
+                user_limit=LimitSpec(2, 30),
+                trusted_ip_header="x-real-ip",
+                ratelimit_headers="draft",
+            )
+        )
+    )
+    ok = c.get("/api/hello", headers=HEADERS)
+    assert ok.headers["RateLimit-Policy"] == '"ip";q=60;w=60, "user";q=2;w=30'
+    assert ok.headers["RateLimit"] == '"user";r=1;t=15'
+    assert "RateLimit-Limit" not in ok.headers  # legacy fields off
+    c.get("/api/hello", headers=HEADERS)
+    blocked = c.get("/api/hello", headers=HEADERS)
+    assert blocked.status_code == 429
+    assert blocked.headers["RateLimit"].startswith('"user";r=0')
+    assert blocked.headers["Retry-After"] == "15"
+
+
+def test_both_style_sends_both_sets() -> None:
+    settings = Settings(trusted_ip_header="x-real-ip", ratelimit_headers="both")
+    headers = TestClient(create_app(settings)).get("/api/hello", headers=HEADERS).headers
+    assert "RateLimit-Remaining" in headers and "RateLimit" in headers
+    assert headers["RateLimit-Policy"].startswith('"ip";q=')  # the draft format wins
