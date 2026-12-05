@@ -128,6 +128,16 @@ class Settings:
             "user": self.user_algorithm or self.algorithm,
         }
 
+    @property
+    def batching(self) -> bool:
+        """Are the IP and user limits checked in one Redis round trip? Needs Redis,
+        REDIS_BATCH, and the same algorithm for both (one script per algorithm)."""
+        return (
+            self.backend is Backend.REDIS
+            and self.redis_batch
+            and len(set(self.algorithms.values())) == 1
+        )
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
         """Read settings from environment variables.

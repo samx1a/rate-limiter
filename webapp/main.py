@@ -242,12 +242,8 @@ def build_service(
             return None  # memory can't be "down"
 
     algorithms = settings.algorithms
-    batch: BatchHit | None = None
-    # One script checks every key with the same algorithm, so batching needs the IP and
-    # user limits to share one.
-    one_algorithm = len(set(algorithms.values())) == 1
-    if settings.backend is Backend.REDIS and settings.redis_batch and one_algorithm:
-        batch = hit_many  # IP + user limit in one round trip, all or nothing
+    # IP + user limit in one round trip, all or nothing
+    batch: BatchHit | None = hit_many if settings.batching else None
 
     def policy(name: str, scope: Scope, spec: LimitSpec) -> Policy:
         algorithm = algorithms[name]
@@ -559,9 +555,7 @@ def create_app(
             "algorithm": str(settings.algorithm),
             "limits": {"ip": str(settings.ip_limit), "user": str(settings.user_limit)},
             "algorithms": {name: str(a) for name, a in settings.algorithms.items()},
-            "redis_batch": settings.backend is Backend.REDIS
-            and settings.redis_batch
-            and len(set(settings.algorithms.values())) == 1,
+            "redis_batch": settings.batching,
             "local_fallback": settings.local_fallback,
             "fail_open": settings.fail_open,
         }

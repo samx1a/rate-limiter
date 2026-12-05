@@ -142,3 +142,16 @@ def test_cors_origins() -> None:
 def test_trusted_ip_header_is_trimmed_and_lowercased() -> None:
     assert Settings.from_env({"TRUSTED_IP_HEADER": " X-Real-IP "}).trusted_ip_header == "x-real-ip"
     assert Settings.from_env({"TRUSTED_IP_HEADER": ""}).trusted_ip_header is None
+
+
+def test_batching_needs_redis_the_flag_and_one_algorithm() -> None:
+    redis = Settings(backend=Backend.REDIS, redis_url="redis://x:1/0")
+    assert redis.batching
+    assert not Settings().batching  # memory
+    assert not Settings(
+        backend=Backend.REDIS, redis_url="redis://x:1/0", redis_batch=False
+    ).batching
+    mixed = Settings(
+        backend=Backend.REDIS, redis_url="redis://x:1/0", ip_algorithm=Algorithm.FIXED_WINDOW
+    )
+    assert not mixed.batching
