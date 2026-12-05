@@ -407,6 +407,9 @@ def create_app(
                 # was down. Visible in dev tools, so "why wasn't I limited?" has an answer.
                 timing += ';desc="degraded"'
             headers["Server-Timing"] = timing
+            # Each answer is a fresh decision. A cache serving a stored 200 would skip the
+            # limiter, and a stored 429 would keep blocking after the limit refilled.
+            headers["Cache-Control"] = "no-store"
             service.metrics.observe_latency(elapsed_ms)
             if not verdict.allowed:
                 binding = verdict.binding

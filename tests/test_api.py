@@ -356,3 +356,13 @@ def test_openapi_describes_the_response_bodies() -> None:
     hello = schema["components"]["schemas"]["Hello"]
     assert {"ip", "limited_as", "user", "limits"} <= set(hello["properties"])
     assert "Ready" in schema["components"]["schemas"] and "Info" in schema["components"]["schemas"]
+
+
+def test_limited_responses_are_never_cached() -> None:
+    c = client(user_limit=1)
+    assert get(c) == 200
+    ok = c.get("/api/hello", headers={"x-real-ip": "203.0.113.1", "x-user-id": "other"})
+    blocked = c.get("/api/hello", headers={"x-real-ip": "203.0.113.1", "x-user-id": "alice"})
+    assert ok.headers["Cache-Control"] == "no-store"
+    assert blocked.status_code == 429 and blocked.headers["Cache-Control"] == "no-store"
+    assert "s-maxage" in c.get("/api/simulate").headers["Cache-Control"]  # still cacheable
