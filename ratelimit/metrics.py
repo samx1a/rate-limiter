@@ -23,6 +23,20 @@ LATENCY_BUCKETS_MS = (0.5, 1, 2.5, 5, 10, 25, 50, 100, 250, 500, 1000)
 
 Labels = tuple[tuple[str, str], ...]
 
+# The "# HELP" line for each metric, so someone looking at a dashboard (or the raw
+# /api/metrics page) can tell what a number means without reading this code.
+HELP = {
+    "ratelimit_decisions_total": "Limit checks, by policy and result (allowed or blocked).",
+    "ratelimit_fallback_total": "Checks decided by the local fallback while the store was down.",
+    "ratelimit_fail_open_total": "Requests let through unchecked while the store was down.",
+    "ratelimit_store_down_refused_total": "Requests refused with a 503 while the store was down.",
+    "ratelimit_breaker_open": "1 while the circuit breaker is open or half-open, else 0.",
+    "ratelimit_breaker_opens_total": "Times the circuit breaker has opened.",
+    "ratelimit_memory_keys": "Keys held by in-memory limiters (on Redis: the fallbacks).",
+    "ratelimit_memory_evictions_total": "Active keys dropped to stay under MEMORY_MAX_KEYS.",
+    "ratelimit_check_duration_ms": "How long limit checks took, in milliseconds.",
+}
+
 
 class Metrics:
     def __init__(self) -> None:
@@ -69,19 +83,19 @@ class Metrics:
             read_counters = sorted(self._read_counters.items())
         lines: list[str] = []
         for name, read in gauges:
-            lines.append(f"# TYPE {name} gauge")
+            lines.extend(_header(name, "gauge"))
             lines.append(f"{name} {read():g}")
         for name, read in read_counters:
-            lines.append(f"# TYPE {name} counter")
+            lines.extend(_header(name, "counter"))
             lines.append(f"{name} {read():g}")
         seen: set[str] = set()
         for (name, labels), count in counters:
             if name not in seen:
-                lines.append(f"# TYPE {name} counter")
+                lines.extend(_header(name, "counter"))
                 seen.add(name)
             lines.append(f"{name}{_labels(labels)} {count}")
         name = "ratelimit_check_duration_ms"
-        lines.append(f"# TYPE {name} histogram")
+        lines.extend(_header(name, "histogram"))
         cumulative = 0
         for bound, count in zip([*LATENCY_BUCKETS_MS, "+Inf"], buckets, strict=True):
             cumulative += count
@@ -89,6 +103,11 @@ class Metrics:
         lines.append(f"{name}_sum {total_ms:.3f}")
         lines.append(f"{name}_count {cumulative}")
         return "\n".join(lines) + "\n"
+
+
+def _header(name: str, kind: str) -> list[str]:
+    help_line = [f"# HELP {name} {HELP[name]}"] if name in HELP else []
+    return [*help_line, f"# TYPE {name} {kind}"]
 
 
 def _labels(labels: Labels) -> str:

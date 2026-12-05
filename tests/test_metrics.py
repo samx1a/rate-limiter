@@ -1,6 +1,9 @@
+import re
+from pathlib import Path
+
 from ratelimit import FakeClock
 from ratelimit.algorithms.token_bucket import TokenBucket
-from ratelimit.metrics import Metrics
+from ratelimit.metrics import HELP, Metrics
 from ratelimit.service import Identity, Policy, RateLimitService, Scope
 from tests.test_service import BrokenLimiter
 
@@ -66,3 +69,23 @@ def test_gauges_are_read_at_render_time() -> None:
     assert "thing_open 0" in m.render()
     value[0] = 1
     assert "# TYPE thing_open gauge\nthing_open 1" in m.render()
+
+
+def test_every_metric_the_app_exports_has_help() -> None:
+    """Every metric name used anywhere in the code has a HELP line, including the
+    outage ones that only show up during an outage."""
+    root = Path(__file__).parent.parent
+    source = "\n".join(
+        p.read_text() for p in [*root.glob("ratelimit/*.py"), *root.glob("webapp/*.py")]
+    )
+    used = set(re.findall(r'"(ratelimit_[a-z_]+)"', source))
+    assert used, "found no metric names; did the pattern break?"
+    assert used <= set(HELP), f"no HELP for {sorted(used - set(HELP))}"
+
+
+def test_help_comes_right_before_type() -> None:
+    m = Metrics()
+    m.inc("ratelimit_decisions_total", policy="ip", result="allowed")
+    lines = m.render().splitlines()
+    i = lines.index("# TYPE ratelimit_decisions_total counter")
+    assert lines[i - 1].startswith("# HELP ratelimit_decisions_total Limit checks")
