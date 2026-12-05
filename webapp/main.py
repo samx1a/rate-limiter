@@ -333,8 +333,9 @@ def create_app(
     ]
     service.metrics.gauge("ratelimit_memory_keys", lambda: sum(len(lim) for lim in in_memory))
     # Non-zero means MEMORY_MAX_KEYS was hit with keys still active: a flood of clients.
-    service.metrics.gauge(
-        "ratelimit_memory_evictions", lambda: sum(lim.evictions for lim in in_memory)
+    # Only ever goes up, so it's a counter (rate() works on it), not a gauge.
+    service.metrics.counter(
+        "ratelimit_memory_evictions_total", lambda: sum(lim.evictions for lim in in_memory)
     )
 
     warn_about_unreachable_weights(service, {"/api/report": EXPENSIVE_WEIGHT})

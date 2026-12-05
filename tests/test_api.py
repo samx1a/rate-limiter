@@ -279,7 +279,8 @@ def test_memory_cap_applies_to_the_app_and_shows_in_metrics() -> None:
         c.get("/api/hello", headers={"x-real-ip": f"203.0.113.{n}"})
     text = c.get("/api/metrics").text
     assert "ratelimit_memory_keys 2" in text
-    assert "ratelimit_memory_evictions 2" in text
+    assert "# TYPE ratelimit_memory_evictions_total counter" in text
+    assert "ratelimit_memory_evictions_total 2" in text
 
 
 def test_a_request_bigger_than_the_whole_limit_says_it_can_never_succeed() -> None:
