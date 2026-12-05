@@ -187,7 +187,9 @@ def test_an_unreachable_host_fails_within_one_timeout() -> None:
     with pytest.raises(LimiterUnavailable):
         bucket.hit("k")
     assert time.monotonic() - started < 0.6
-    assert client.connection_pool.connection_kwargs["retry"].get_retries() == 0
+    # _retries, not get_retries(): that method is newer than redis 5.0.1, the oldest
+    # version pyproject allows.
+    assert client.connection_pool.connection_kwargs["retry"]._retries == 0
 
 
 def test_degraded_decisions_say_so_in_server_timing() -> None:
