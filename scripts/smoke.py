@@ -4,7 +4,8 @@
     python scripts/smoke.py http://127.0.0.1:8000    # or anywhere else
 
 Standard library only, so it runs anywhere with no install. Exits non-zero and says
-what broke. Sends about 15 requests, well inside the per-IP limit.
+what broke. Sends twice the user limit plus a few more requests (about 25 with
+the default limits), well inside the per-IP limit.
 """
 
 from __future__ import annotations
@@ -51,6 +52,13 @@ def get(base: str, path: str, headers: dict[str, str] | None = None) -> tuple[in
     raise AssertionError("unreachable")
 
 
+def read_limit(text: str) -> tuple[int, float]:
+    """``"10/10s"`` -> (10, 10.0). /api/info writes limits as <n>/<amount><unit>."""
+    requests, period = text.split("/")
+    seconds = {"s": 1, "m": 60, "h": 3600, "d": 86400}[period[-1]]
+    return int(requests), float(period[:-1] or 1) * seconds
+
+
 def main(base: str, backend: str = "redis") -> list[str]:
     """Run every check against ``base``; returns what failed. ``backend`` is the
     limit store the server should be using (production: Redis, shared by every
@@ -74,21 +82,28 @@ def main(base: str, backend: str = "redis") -> list[str]:
     status, headers, body = get(base, "/")
     check(status == 200 and "Content-Security-Policy" in headers, "demo page loads with a CSP")
 
-    # 20 requests at once as a fresh user (so earlier runs never matter). The bucket
-    # holds 10 and refills 1/s, so 10 get through, plus one per second the burst takes
-    # to arrive. Sending them one by one wouldn't work: at ~0.6s each the bucket
-    # refills nearly as fast as they arrive.
+    # Twice the user limit at once, as a fresh user (so earlier runs never matter).
+    # The limit comes from /api/info, so changing USER_LIMIT doesn't break this.
+    # Sending them one by one wouldn't work: at ~0.6s each, a token bucket refills
+    # nearly as fast as they arrive.
+    _, _, body = get(base, "/api/info")
+    info = json.loads(body)
+    limit, period = read_limit(info["limits"]["user"])
+    burst = 2 * limit
     user = {"x-user-id": f"smoke-{uuid.uuid4().hex[:10]}"}
     started = time.monotonic()
-    with ThreadPoolExecutor(max_workers=20) as pool:
-        replies = list(pool.map(lambda _: get(base, "/api/hello", user), range(20)))
+    with ThreadPoolExecutor(max_workers=min(burst, 32)) as pool:
+        replies = list(pool.map(lambda _: get(base, "/api/hello", user), range(burst)))
     took = time.monotonic() - started
     codes = sorted(status for status, _, _ in replies)
     allowed = codes.count(200)
-    most = 10 + math.ceil(took)
+    if info["algorithms"]["user"] == "token_bucket":
+        most = limit + math.ceil(took * limit / period)  # plus what refilled meanwhile
+    else:
+        most = burst - 1  # a window edge can let up to 2x through; still some 429s
     check(
-        set(codes) <= {200, 429} and 10 <= allowed <= most,
-        f"user limit holds: {allowed} of 20 allowed in {took:.1f}s (expected 10-{most})",
+        set(codes) <= {200, 429} and limit <= allowed <= most,
+        f"user limit holds: {allowed} of {burst} allowed in {took:.1f}s (expected {limit}-{most})",
     )
     blocked = [(headers, body) for status, headers, body in replies if status == 429]
     check(bool(blocked), "some of the burst got a 429")
