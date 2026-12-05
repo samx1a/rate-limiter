@@ -60,6 +60,10 @@
   .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+  .dot-ok { background: var(--ok); }
+  .dot-no { border: 2px solid var(--no); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   .warn { color: var(--no); font-weight: 600; }
   footer { font-size: 13px; color: var(--muted); }
 </style>
@@ -71,6 +75,8 @@
     checked in one step. When you run out you get a 429 and headers that say when to come back.</p>
   <div class="badges" id="badges"><span class="badge">loading config…</span></div>
 
+  <noscript><p><b>This demo needs JavaScript.</b> The API works without it, e.g.
+    <span class="mono">curl -i /api/hello</span>.</p></noscript>
   <section aria-labelledby="try-title">
     <h2 id="try-title">Try it</h2>
     <p class="muted">You are user <span class="mono" id="who"></span>. Send requests to <span class="mono">GET /api/hello</span> and watch the limit. <span class="mono">/api/report</span> counts as 5 requests at once.</p>
@@ -105,8 +111,8 @@
       <button id="sc-edge" aria-pressed="true">Burst at a window edge</button>
       <button id="sc-steady" aria-pressed="false">2 requests/s for 30 s</button>
     </div>
-    <div class="legend"><span><i class="dot" style="background:var(--ok)"></i>allowed</span>
-      <span><i class="dot" style="background:var(--no)"></i>blocked</span>
+    <div class="legend"><span><i class="dot dot-ok"></i>allowed (filled)</span>
+      <span><i class="dot dot-no"></i>blocked (hollow)</span>
       <span>dashed lines = fixed window edges</span></div>
     <div class="sim" id="sim"></div>
     <p class="muted" id="sim-note"></p>
@@ -253,9 +259,13 @@
             "stroke-dasharray": "4 4", "stroke-width": 1.5 }));
         }
       }
+      // Allowed = filled, blocked = hollow ring, so it reads without telling red from
+      // green (the most common colour blindness).
       for (const o of row.outcomes) {
-        svg.append(el("circle", { cx: x(o.t), cy: H / 2, r,
-          fill: o.allowed ? "var(--ok)" : "var(--no)", "fill-opacity": o.allowed ? 1 : 0.8 }));
+        svg.append(el("circle", o.allowed
+          ? { cx: x(o.t), cy: H / 2, r, fill: "var(--ok)" }
+          : { cx: x(o.t), cy: H / 2, r: Math.max(1, r - 1), fill: "var(--panel)",
+              stroke: "var(--no)", "stroke-width": 2 }));
       }
       const axis = document.createElement("div"); axis.className = "axis mono";
       const a = document.createElement("span"); a.textContent = "t = " + t0 + " s";
