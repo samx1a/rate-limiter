@@ -89,3 +89,9 @@ source = ["ratelimit", "webapp", "loadtest"]
 fail_under = 90
 show_missing = true
 skip_covered = true
+
+[tool.uv]
+# The version is read from ratelimit/__init__.py (hatch dynamic version), so uv must
+# rebuild the package when that file changes, not only when pyproject.toml does.
+# Otherwise a version bump leaves the old version installed in existing checkouts.
+cache-keys = [{ file = "pyproject.toml" }, { file = "ratelimit/__init__.py" }]

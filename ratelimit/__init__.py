@@ -22,7 +22,7 @@ from ratelimit.decision import Decision, LimiterUnavailable, RateLimiter
 from ratelimit.limits import Algorithm, LimitSpec, build_limiter, parse_limit
 from ratelimit.service import Identity, Policy, RateLimitService, Scope, Verdict
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Algorithm",
