@@ -19,6 +19,8 @@ from ratelimit.algorithms.fixed_window import FixedWindow
 from ratelimit.algorithms.sliding_counter import SlidingWindowCounter
 from ratelimit.algorithms.sliding_window import SlidingWindowLog
 from ratelimit.algorithms.token_bucket import TokenBucket
+from ratelimit.service import Policy, PolicyResult, Scope, Verdict
+from webapp.headers import rate_limit_headers
 
 LIMIT = 5
 WINDOW = 10.0
@@ -156,3 +158,24 @@ def test_waiting_reset_after_brings_back_the_whole_limit(
     if last is not None:
         clock.advance(last.reset_after)
     assert limiter.hit("k", LIMIT).allowed
+
+
+@settings(max_examples=300)
+@given(st.sampled_from(sorted(ALL)), traffic, st.integers(1, LIMIT))
+def test_waiting_the_retry_after_header_is_always_enough(
+    name: str, requests: list[tuple[float, int]], cost: int
+) -> None:
+    """Same promise, but through the HTTP header, which is whole seconds. Rounding
+    must never tell a client to come back before it can get in."""
+    clock = FakeClock()
+    limiter = ALL[name](clock)
+    policy = Policy("user", Scope.USER, limiter, period=WINDOW)
+    for gap, c in requests:
+        clock.advance(gap)
+        limiter.hit("k", c)
+    decision = limiter.hit("k", cost)
+    if not decision.allowed:
+        verdict = Verdict(False, (PolicyResult(policy, decision),))
+        headers = rate_limit_headers(verdict, [policy])
+        clock.advance(int(headers["Retry-After"]))
+        assert limiter.hit("k", cost).allowed
