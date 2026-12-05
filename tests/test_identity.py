@@ -8,6 +8,7 @@ from webapp.identity import (
     is_allowlisted,
     limit_subject,
     user_from_headers,
+    without_port,
 )
 
 
@@ -61,6 +62,29 @@ def test_too_few_hops_means_the_header_is_not_trusted() -> None:
 def test_ip_falls_back_to_peer_when_trusted_header_is_missing_or_garbage() -> None:
     assert client_ip("10.0.0.7", {}, "x-real-ip") == "10.0.0.7"
     assert client_ip("10.0.0.7", {"x-real-ip": "not-an-ip"}, "x-real-ip") == "10.0.0.7"
+
+
+@pytest.mark.parametrize(
+    ("entry", "address"),
+    [
+        ("203.0.113.9:51234", "203.0.113.9"),
+        ("203.0.113.9", "203.0.113.9"),
+        ("[2001:db8::1]:443", "2001:db8::1"),
+        ("[2001:db8::1]", "2001:db8::1"),
+        ("2001:db8::1", "2001:db8::1"),  # its colons are not a port
+        ("::1", "::1"),
+        ("not-an-ip:80", "not-an-ip:80"),
+    ],
+)
+def test_without_port(entry: str, address: str) -> None:
+    assert without_port(entry) == address
+
+
+def test_a_port_in_the_trusted_header_is_ignored() -> None:
+    headers = {"x-forwarded-for": "6.6.6.6, 203.0.113.9:51234"}
+    assert client_ip("10.0.0.7", headers, "x-forwarded-for") == "203.0.113.9"
+    headers = {"x-forwarded-for": "[2001:db8::7]:443"}
+    assert client_ip("10.0.0.7", headers, "x-forwarded-for") == "2001:db8::7"
 
 
 def test_ipv6_and_unknown_peer() -> None:

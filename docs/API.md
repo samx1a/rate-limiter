@@ -59,6 +59,8 @@ as `type`, as a plain code.
   writes. Proxies append to `X-Forwarded-For`, so it's read from the right
   (`TRUSTED_PROXY_HOPS` entries in): the left end is whatever the client sent.
   Sending a fake `X-Forwarded-For` to the live site doesn't change your IP.
+  A port after the address (`203.0.113.9:51234`, `[2001:db8::1]:443`), which some load
+  balancers add, is dropped.
 - **IPv6** is limited per /64, since a home connection or a VM usually owns a whole /64.
 - **User:** the `X-User-Id` header. A real app would take it from a verified login;
   a header keeps the demo easy to poke at.

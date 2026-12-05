@@ -64,7 +64,7 @@ def client_ip(
         if raw:
             hops = [part.strip() for part in raw.split(",") if part.strip()]
             if len(hops) >= trusted_hops:
-                candidate = hops[-trusted_hops]
+                candidate = without_port(hops[-trusted_hops])
                 if _is_ip(candidate):
                     return candidate
             # Fewer entries than proxies we trust: it didn't come through all of them,
@@ -72,6 +72,22 @@ def client_ip(
     if peer and _is_ip(peer):
         return peer
     return "unknown"
+
+
+def without_port(entry: str) -> str:
+    """``203.0.113.9:51234`` -> ``203.0.113.9``, ``[2001:db8::1]:443`` -> ``2001:db8::1``.
+
+    Some load balancers (Azure Application Gateway, for one) write the client's port
+    into X-Forwarded-For too. Without this the entry isn't a valid IP, the header gets
+    ignored, and every client is limited as the load balancer's own address.
+    """
+    if entry.startswith("["):  # [IPv6] or [IPv6]:port
+        end = entry.find("]")
+        return entry[1:end] if end != -1 else entry
+    host, sep, port = entry.rpartition(":")
+    if sep and "." in host and ":" not in host and port.isdigit():  # IPv4:port
+        return host
+    return entry  # a bare IPv4 or IPv6 address (or garbage, rejected later)
 
 
 def _is_ip(value: str) -> bool:
