@@ -21,6 +21,10 @@ from ratelimit.limits import Algorithm, LimitSpec, build_limiter, parse_limit
         ("5/1.5h", 5, 5400),
         ("1000/1d", 1000, 86400),
         ("3/SEC", 3, 1),
+        ("100/5 minutes", 100, 300),
+        ("1/second", 1, 1),
+        ("20/2 hours", 20, 7200),
+        ("500/days", 500, 86400),
     ],
 )
 def test_parse_limit(text: str, requests: int, period: float) -> None:

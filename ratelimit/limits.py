@@ -1,8 +1,9 @@
 """Turn config strings like ``"10/10s"`` into limiters.
 
 Limits are written as ``<requests>/<period>``: ``10/s``, ``100/1m``, ``5/30s``,
-``1000/1h``, ``20000/1d``. Keeping limits in config (not code) lets operators tune them
-per environment without a deploy.
+``1000/1h``, ``20000/1d``. Units can be spelled out too: ``100/5 minutes``.
+Keeping limits in config (not code) lets operators tune them per environment
+without a deploy.
 """
 
 from __future__ import annotations
@@ -19,7 +20,13 @@ from ratelimit.algorithms.token_bucket import TokenBucket
 from ratelimit.clock import Clock
 from ratelimit.decision import RateLimiter
 
-_UNITS = {"s": 1, "sec": 1, "m": 60, "min": 60, "h": 3600, "hr": 3600, "d": 86400, "day": 86400}
+_UNIT_NAMES = {
+    1: ("s", "sec", "secs", "second", "seconds"),
+    60: ("m", "min", "mins", "minute", "minutes"),
+    3600: ("h", "hr", "hrs", "hour", "hours"),
+    86400: ("d", "day", "days"),
+}
+_UNITS = {name: seconds for seconds, names in _UNIT_NAMES.items() for name in names}
 _PATTERN = re.compile(r"^\s*(\d+)\s*/\s*(\d+(?:\.\d+)?)?\s*([a-z]+)\s*$")
 
 
@@ -67,7 +74,7 @@ def parse_limit(text: str) -> LimitSpec:
         raise ValueError(f"bad limit {text!r}; expected e.g. '10/s', '100/1m', '5/30s'")
     requests, amount, unit = match.groups()
     if unit not in _UNITS:
-        raise ValueError(f"bad unit {unit!r} in {text!r}; use one of {sorted(_UNITS)}")
+        raise ValueError(f"bad unit {unit!r} in {text!r}; use s, m, h or d")
     return LimitSpec(int(requests), float(amount or 1) * _UNITS[unit])
 
 

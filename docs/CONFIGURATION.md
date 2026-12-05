@@ -12,7 +12,7 @@ surprise default. A test checks every variable the code reads is in this table a
 | `REDIS_URL` | none | Redis connection string (`rediss://` for TLS) |
 | `RATE_LIMIT_ALGORITHM` | `token_bucket` | `fixed_window`, `sliding_window`, `sliding_counter` or `token_bucket` |
 | `IP_ALGORITHM`, `USER_ALGORITHM` | same as above | use a different algorithm for one limit (Redis batching needs them to match) |
-| `IP_LIMIT` | `60/1m` | per-IP limit, written like `10/s`, `100/1m`, `5/30s` |
+| `IP_LIMIT` | `60/1m` | per-IP limit, written like `10/s`, `100/1m`, `5/30s` or `100/5 minutes` |
 | `USER_LIMIT` | `10/10s` | per-user limit |
 | `TRUSTED_IP_HEADER` | none | proxy header to read the client IP from (`x-real-ip` on Vercel) |
 | `TRUSTED_PROXY_HOPS` | `1` | how many of your proxies append to that header; the client IP is that many entries from the right |
