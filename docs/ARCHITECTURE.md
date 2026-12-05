@@ -54,7 +54,9 @@ command. Only `webapp/` tests need an HTTP client.
 ## Where the state lives
 
 - **Memory backend:** a dict per limiter, behind one lock per limiter. Idle keys get
-  swept out whenever the dict doubles in size. Only correct with one server process.
+  swept out whenever the dict doubles in size, and `MEMORY_MAX_KEYS` is a hard cap
+  (least recently used keys go first). Only correct with one server process. The
+  local fallbacks used during a Redis outage work the same way.
 - **Redis backend:** one key per (algorithm, policy, subject), e.g.
   `rl:tb:user:user:alice`. Every key has an expiry, so idle users disappear on their
   own. Every check is one Lua script, which Redis runs start to finish with nothing in
@@ -93,8 +95,12 @@ tests.
   connections are tied to one event loop, and serverless runtimes don't promise to
   keep the same loop between requests. At ~1 ms per check live it wasn't worth that
   risk.
-- **Redis Cluster for batching.** The batched script touches the IP key and the user
-  key, which would usually be on different nodes. `REDIS_BATCH=false` works on
-  Cluster; batching doesn't.
+- **Redis Cluster support in the client.** The app uses a plain Redis client, so it
+  needs one endpoint: a single Redis, or a sharded database behind a proxy (that's
+  how Redis Cloud works). On a sharded database the batched script fails, because
+  it touches the IP key and the user key, which usually live in different slots.
+  Set `REDIS_BATCH=false` there. Or put a hash tag in the prefix,
+  `RATE_LIMIT_PREFIX={rl}`: Redis then hashes only the `rl` part, every key lands in
+  one slot and batching works again, but one shard holds every key.
 - **Real auth.** The user id is a header so the demo is easy to poke at. In a real
   app it would come from a verified session or token.
