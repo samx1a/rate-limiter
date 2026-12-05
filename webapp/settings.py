@@ -34,6 +34,7 @@ class Backend(StrEnum):
     REDIS = "redis"  # many servers: shared state, atomic Lua scripts
 
 
+REDIS_SCHEMES = ("redis", "rediss", "unix")
 LOG_FORMATS = ("text", "json")
 HEADER_STYLES = ("legacy", "draft", "both")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
@@ -158,6 +159,10 @@ class Settings:
                 raise ConfigError(f"{name}={env[name]!r}: {exc}") from None
 
         redis_url = env.get("REDIS_URL") or None
+        if redis_url is not None and urlsplit(redis_url).scheme not in REDIS_SCHEMES:
+            # Not through read(): its message repeats the value, and this one usually
+            # has a password in it.
+            raise ConfigError("REDIS_URL: expected a redis://, rediss:// or unix:// URL")
         # Default to Redis whenever a Redis URL is configured.
         backend_default = Backend.REDIS if redis_url else Backend.MEMORY
         try:

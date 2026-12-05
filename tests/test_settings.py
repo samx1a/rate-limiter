@@ -155,3 +155,15 @@ def test_batching_needs_redis_the_flag_and_one_algorithm() -> None:
         backend=Backend.REDIS, redis_url="redis://x:1/0", ip_algorithm=Algorithm.FIXED_WINDOW
     )
     assert not mixed.batching
+
+
+@pytest.mark.parametrize("url", ["https://default:s3cret@host:6379", "default:s3cret@host:6379"])
+def test_a_bad_redis_url_fails_at_startup_without_printing_the_password(url: str) -> None:
+    with pytest.raises(ConfigError, match="REDIS_URL: expected a redis://") as info:
+        Settings.from_env({"REDIS_URL": url})
+    assert "s3cret" not in str(info.value)
+
+
+def test_redis_url_schemes_that_work() -> None:
+    for url in ("redis://h:6379/0", "rediss://default:pw@h:6380", "unix:///tmp/redis.sock"):
+        assert Settings.from_env({"REDIS_URL": url}).redis_url == url
