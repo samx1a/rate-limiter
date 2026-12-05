@@ -401,6 +401,11 @@ def test_openapi_lets_you_send_a_user_id() -> None:
         assert param["schema"]["pattern"] == identity.USER_ID_PATTERN
 
 
+def test_openapi_documents_the_metrics_401() -> None:
+    metrics = client().get("/openapi.json").json()["paths"]["/api/metrics"]["get"]
+    assert "application/problem+json" in metrics["responses"]["401"]["content"]
+
+
 def test_openapi_describes_the_response_bodies() -> None:
     schema = client().get("/openapi.json").json()
     ok = schema["paths"]["/api/hello"]["get"]["responses"]["200"]["content"]["application/json"]

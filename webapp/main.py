@@ -561,7 +561,19 @@ def create_app(
         "/api/ready", ready, methods=["HEAD"], include_in_schema=False, response_model=None
     )
 
-    @app.get("/api/metrics", tags=["operations"], response_class=PlainTextResponse)
+    @app.get(
+        "/api/metrics",
+        tags=["operations"],
+        response_class=PlainTextResponse,
+        responses={
+            401: {
+                "description": "METRICS_TOKEN is set and the bearer token is missing or wrong.",
+                "content": openapi_example(
+                    Problem(401, "unauthorized", "metrics need a bearer token")
+                ),
+            }
+        },
+    )
     def metrics(request: Request) -> PlainTextResponse:
         """Prometheus text format. Per process: each server instance has its own."""
         if settings.metrics_token is not None:
