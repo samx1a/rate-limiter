@@ -9,8 +9,9 @@
 --   retry      ms until a blocked request could succeed, -1 if it never can
 --   reset      ms until the full limit is back
 --   commit     function that writes the new state; only called if every key allows
--- decide() never writes. That split is what lets _multi.lua check several keys and
--- only spend from any of them if all of them have room.
+-- decide() never spends. That split is what lets _multi.lua check several keys and
+-- only spend from any of them if all of them have room. (The sliding log does delete
+-- expired entries in decide(); that can't change any decision, so it's safe.)
 
 local EPSILON = 1e-9
 

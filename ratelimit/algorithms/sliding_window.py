@@ -8,8 +8,8 @@ within ``limit``. This removes the fixed window's edge burst: at any instant, th
 How it is stored: per key, a queue of ``(time, cost)`` for admitted requests, oldest
 first. Entries older than the window are dropped on each hit. Because admitted cost in
 the queue never exceeds ``limit``, the queue holds at most ``limit`` entries, so memory
-per key is bounded. Idle keys keep their entries until they are hit again; a long-lived
-in-memory store would add a periodic sweep or an LRU cap. The Redis version uses TTLs.
+per key is bounded. Idle keys are dropped by the sweep in ``base.py`` and the total is
+capped by ``max_keys``; the Redis version uses TTLs.
 
 Trade-off vs. the "sliding window counter": the counter keeps only two numbers per key
 (this window's and last window's counts) and *estimates* the sliding count by
