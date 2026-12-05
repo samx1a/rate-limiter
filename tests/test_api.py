@@ -422,3 +422,15 @@ def test_invalid_input_is_a_problem_document_too() -> None:
     schema = TestClient(create_app(Settings())).get("/openapi.json").json()
     documented = schema["paths"]["/api/simulate"]["get"]["responses"]["422"]
     assert "application/problem+json" in documented["content"]
+
+
+def test_unknown_paths_and_methods_are_problem_documents() -> None:
+    c = TestClient(create_app(Settings()))
+    missing = c.get("/api/nope")
+    assert missing.status_code == 404
+    assert missing.headers["Content-Type"] == "application/problem+json"
+    assert missing.json()["type"] == "/problems/not-found"
+    wrong = c.post("/api/hello")
+    assert wrong.status_code == 405
+    assert wrong.json()["error"] == "method_not_allowed"
+    assert wrong.headers["Allow"] == "GET"  # still says what would work

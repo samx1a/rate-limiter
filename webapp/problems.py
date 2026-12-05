@@ -23,6 +23,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 MEDIA_TYPE = "application/problem+json"
 
@@ -63,6 +64,15 @@ def install(app: FastAPI) -> None:
             status_code=problem.status,
             headers=problem.headers,
             media_type=MEDIA_TYPE,
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        # 404 for an unknown path, 405 for the wrong method (its Allow header is kept).
+        error = HTTPStatus(exc.status_code).phrase.lower().replace(" ", "_")
+        return await problem_response(
+            request,
+            Problem(exc.status_code, error, str(exc.detail), headers=dict(exc.headers or {})),
         )
 
     @app.exception_handler(RequestValidationError)
