@@ -382,3 +382,13 @@ def test_endpoints_are_grouped_in_the_docs() -> None:
     assert schema["paths"]["/api/ready"]["get"]["tags"] == ["operations"]
     assert {t["name"] for t in schema["tags"]} == {"limited", "operations", "demo page"}
     assert "Retry-After" in schema["info"]["description"]
+
+
+def test_openapi_operation_ids_are_unique() -> None:
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # FastAPI warns on duplicate operation ids
+        schema = client().get("/openapi.json").json()
+    ids = [op["operationId"] for path in schema["paths"].values() for op in path.values()]
+    assert len(ids) == len(set(ids))

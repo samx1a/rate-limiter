@@ -474,20 +474,15 @@ def create_app(
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
         return simulate(scenario)
 
-    # GET and HEAD: many load balancers and uptime checkers probe with HEAD, and a 405
-    # there reads as "server down".
-    @app.api_route(
-        "/api/health", tags=["operations"], methods=["GET", "HEAD"], response_model=schemas.Health
-    )
+    @app.get("/api/health", tags=["operations"], response_model=schemas.Health)
     def health() -> dict[str, bool]:
         """Liveness: the process is up. Doesn't touch Redis on purpose, so a Redis
         outage never gets healthy app servers restarted."""
         return {"ok": True}
 
-    @app.api_route(
+    @app.get(
         "/api/ready",
         tags=["operations"],
-        methods=["GET", "HEAD"],
         response_model=schemas.Ready,
         response_model_exclude_none=True,
         responses={503: {"model": schemas.Ready, "description": "Redis is unreachable"}},
@@ -512,6 +507,14 @@ def create_app(
             # again every cooldown), so show both.
             body["breaker"] = str(breaker.state)
         return body
+
+    # HEAD too: many load balancers and uptime checkers probe with HEAD, and a 405 there
+    # reads as "server down". Registered separately and kept out of the schema, since
+    # one route with both methods gives the OpenAPI document duplicate operation ids.
+    app.add_api_route("/api/health", health, methods=["HEAD"], include_in_schema=False)
+    app.add_api_route(
+        "/api/ready", ready, methods=["HEAD"], include_in_schema=False, response_model=None
+    )
 
     @app.get("/api/metrics", tags=["operations"], response_class=PlainTextResponse)
     def metrics(request: Request) -> PlainTextResponse:
