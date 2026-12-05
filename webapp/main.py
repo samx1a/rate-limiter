@@ -318,7 +318,22 @@ def create_app(
         if client is not None:
             client.close()  # give the pooled connections back on shutdown
 
-    app = FastAPI(title="rate-limiter", version=__version__, lifespan=lifespan)
+    app = FastAPI(
+        title="rate-limiter",
+        version=__version__,
+        lifespan=lifespan,
+        description=(
+            "Per-IP and per-user rate limits in front of a couple of demo endpoints. "
+            "Every limited response carries RateLimit-* headers; a 429 also has "
+            "Retry-After and an application/problem+json body. "
+            "Source: https://github.com/samx1a/rate-limiter"
+        ),
+        openapi_tags=[
+            {"name": "limited", "description": "Rate limited endpoints to try it on."},
+            {"name": "operations", "description": "Health, readiness, metrics, config."},
+            {"name": "demo page", "description": "Data behind the demo page."},
+        ],
+    )
     install_problems(app)
     if settings.cors_origins:
         app.add_middleware(
@@ -448,7 +463,7 @@ def create_app(
             headers={"Cache-Control": "public, max-age=300", "Content-Security-Policy": DEMO_CSP},
         )
 
-    @app.get("/api/simulate")
+    @app.get("/api/simulate", tags=["demo page"])
     def simulate_route(
         response: Response, scenario: Scenario = Scenario.EDGE_BURST
     ) -> dict[str, Any]:
@@ -460,7 +475,9 @@ def create_app(
 
     # GET and HEAD: many load balancers and uptime checkers probe with HEAD, and a 405
     # there reads as "server down".
-    @app.api_route("/api/health", methods=["GET", "HEAD"], response_model=schemas.Health)
+    @app.api_route(
+        "/api/health", tags=["operations"], methods=["GET", "HEAD"], response_model=schemas.Health
+    )
     def health() -> dict[str, bool]:
         """Liveness: the process is up. Doesn't touch Redis on purpose, so a Redis
         outage never gets healthy app servers restarted."""
@@ -468,6 +485,7 @@ def create_app(
 
     @app.api_route(
         "/api/ready",
+        tags=["operations"],
         methods=["GET", "HEAD"],
         response_model=schemas.Ready,
         response_model_exclude_none=True,
@@ -494,7 +512,7 @@ def create_app(
             body["breaker"] = str(breaker.state)
         return body
 
-    @app.get("/api/metrics", response_class=PlainTextResponse)
+    @app.get("/api/metrics", tags=["operations"], response_class=PlainTextResponse)
     def metrics(request: Request) -> PlainTextResponse:
         """Prometheus text format. Per process: each server instance has its own."""
         if settings.metrics_token is not None:
@@ -519,7 +537,7 @@ def create_app(
             )
             return {"reset": reset, "scope": str(scope), "subject": subject}
 
-    @app.get("/api/info", response_model=schemas.Info)
+    @app.get("/api/info", tags=["operations"], response_model=schemas.Info)
     def info() -> dict[str, Any]:
         return {
             "version": __version__,
@@ -534,7 +552,9 @@ def create_app(
             "fail_open": settings.fail_open,
         }
 
-    @app.get("/api/hello", response_model=schemas.Hello, responses=LIMITED_RESPONSES)
+    @app.get(
+        "/api/hello", tags=["limited"], response_model=schemas.Hello, responses=LIMITED_RESPONSES
+    )
     def hello(
         verdict: Limited, identity: Annotated[Identity, Depends(identify)], request: Request
     ) -> dict[str, Any]:
@@ -546,7 +566,9 @@ def create_app(
             "limits": limits_body(verdict),
         }
 
-    @app.get("/api/report", response_model=schemas.Report, responses=LIMITED_RESPONSES)
+    @app.get(
+        "/api/report", tags=["limited"], response_model=schemas.Report, responses=LIMITED_RESPONSES
+    )
     def report(verdict: Expensive) -> dict[str, Any]:
         """Stands in for a slow, expensive endpoint: each call counts as 5 requests."""
         return {"message": "report ready", "cost": EXPENSIVE_WEIGHT, "limits": limits_body(verdict)}

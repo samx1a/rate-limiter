@@ -374,3 +374,11 @@ def test_health_checks_answer_head_too() -> None:
         response = c.head(path)
         assert response.status_code == 200, path
         assert response.content == b""
+
+
+def test_endpoints_are_grouped_in_the_docs() -> None:
+    schema = client().get("/openapi.json").json()
+    assert schema["paths"]["/api/hello"]["get"]["tags"] == ["limited"]
+    assert schema["paths"]["/api/ready"]["get"]["tags"] == ["operations"]
+    assert {t["name"] for t in schema["tags"]} == {"limited", "operations", "demo page"}
+    assert "Retry-After" in schema["info"]["description"]
