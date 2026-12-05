@@ -246,3 +246,19 @@ def test_a_full_redis_falls_back_instead_of_500s() -> None:
     response = TestClient(app).get("/api/hello", headers={"x-user-id": "alice"})
     assert response.status_code == 200
     assert response.headers["Server-Timing"].endswith(';desc="degraded"')
+
+
+def test_ready_is_a_503_not_a_500_when_redis_refuses_the_ping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class NoPing:
+        def register_script(self, source: str) -> Any:
+            return None
+
+        def ping(self) -> bool:
+            raise redis.exceptions.NoPermissionError("this user has no permissions to run 'ping'")
+
+    monkeypatch.setattr("webapp.main.redis_client", lambda settings: NoPing())
+    response = TestClient(create_app(settings(fail_open=True))).get("/api/ready")
+    assert response.status_code == 503
+    assert response.json()["error"] == "NoPermissionError"

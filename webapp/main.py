@@ -504,7 +504,7 @@ def create_app(
         started = time.perf_counter()
         try:
             client.ping()
-        except (redis.ConnectionError, redis.TimeoutError) as exc:
+        except redis.RedisError as exc:  # not only unreachable: a bad ACL, a wrong password
             response.status_code = 503
             down: dict[str, Any] = {"ok": False, "backend": "redis", "error": type(exc).__name__}
             if breaker is not None:
