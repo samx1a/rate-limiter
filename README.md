@@ -188,7 +188,7 @@ limiting each address on its own would let someone pick a fresh one for every re
 
 ## Does it actually work
 
-- **Tests:** CI runs them on Python 3.11 to 3.14 against Redis 7, plus Redis 6 and
+- **Tests:** CI runs them on Python 3.11 to 3.15 against Redis 7, plus Redis 6 and
   Redis 8 (what the live site uses), with ruff, mypy in strict mode and a 90% coverage
   floor. In CI the Redis tests fail instead of skipping if Redis isn't there, so they
   can't quietly not run. The thread safety tests also run on free-threaded Python 3.14
