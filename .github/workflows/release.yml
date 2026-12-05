@@ -1,0 +1,32 @@
+# Push a tag like v0.3.0 and this builds the package and publishes a GitHub release
+# with that version's CHANGELOG.md section as the notes and the wheel attached.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.13"
+      - name: Tag must match the version in the code
+        run: |
+          code_version=$(python3 -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('ratelimit/__init__.py').read()).group(1))")
+          test "v$code_version" = "$GITHUB_REF_NAME" || {
+            echo "tag $GITHUB_REF_NAME but ratelimit.__version__ is $code_version"; exit 1; }
+      - run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
+      - run: uv build
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
