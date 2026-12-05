@@ -76,5 +76,5 @@ as `type`, as a plain code.
 | `GET /api/ready` | can this server reach Redis right now: ping time and the circuit breaker's state, 503 if not. `HEAD` works too. |
 | `GET /api/metrics` | Prometheus text: decisions per policy, fallbacks, the breaker (open now, and how often it has opened), keys in memory, check latency. Per process. Needs `METRICS_TOKEN` as a bearer token if that's set. |
 | `GET /api/info` | version, backend, algorithms, limits, outage behaviour |
-| `POST /api/admin/reset` | `{"scope": "user", "subject": "alice"}` clears that usage everywhere. Only exists with `ADMIN_TOKEN` set, and needs it as a bearer token. |
+| `POST /api/admin/reset` | `{"scope": "user", "subject": "alice"}` clears that usage everywhere. For `"ip"` the subject is an address or the /64 from `limited_as`; anything that can't be a key is a 422 rather than a reset that silently does nothing. Only exists with `ADMIN_TOKEN` set, and needs it as a bearer token. |
 | `GET /api/simulate` | the demo page's algorithm comparison; cacheable |

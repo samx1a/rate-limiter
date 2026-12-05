@@ -36,6 +36,10 @@ def user_from_headers(headers: Mapping[str, str]) -> str | None:
     raw = headers.get(USER_HEADER)
     if raw is None or not raw.strip():
         return None
+    return parse_user(raw)
+
+
+def parse_user(raw: str) -> str:
     value = raw.strip()
     if not _USER_ID.fullmatch(value):
         raise InvalidIdentity(
@@ -113,6 +117,26 @@ def limit_subject(ip: str, ipv6_prefix: int = IPV6_PREFIX) -> str:
             return str(address.ipv4_mapped)
         return str(ipaddress.IPv6Network((address, ipv6_prefix), strict=False))
     return str(address)
+
+
+def parse_ip_subject(raw: str) -> str:
+    """What an admin typed to reset an IP limit, as the key that limit uses: an
+    address (IPv6 becomes its /64), a /64 as shown in ``limited_as``, or "unknown".
+    Anything else could never match a key, so a reset would quietly do nothing."""
+    value = raw.strip()
+    if value == "unknown":
+        return value
+    try:
+        return limit_subject(str(ipaddress.ip_address(value)))
+    except ValueError:
+        pass
+    try:
+        network = ipaddress.ip_network(value, strict=False)
+    except ValueError:
+        network = None
+    if isinstance(network, ipaddress.IPv6Network) and network.prefixlen == IPV6_PREFIX:
+        return str(network)
+    raise InvalidIdentity(f"{value!r} isn't an IP address or an IPv6 /{IPV6_PREFIX}")
 
 
 def is_allowlisted(

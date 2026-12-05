@@ -323,6 +323,26 @@ def test_admin_reset_of_an_ipv6_address_clears_its_64() -> None:
     assert get(c, user=None, ip="2001:db8:9::1") == 200
 
 
+@pytest.mark.parametrize(
+    ("scope", "subject"),
+    [("ip", "1.2.3"), ("ip", "alice"), ("ip", "10.0.0.0/8"), ("user", "alice bob")],
+)
+def test_admin_reset_refuses_a_subject_that_cannot_be_a_key(scope: str, subject: str) -> None:
+    body = {"scope": scope, "subject": subject}
+    response = admin_client().post("/api/admin/reset", json=body, headers=AUTH)
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_subject"
+
+
+def test_admin_reset_takes_the_64_as_shown_in_limited_as() -> None:
+    c = admin_client(ip=1)
+    assert get(c, user=None, ip="2001:db8:9::1") == 200
+    limited_as = "2001:db8:9::/64"
+    body = {"scope": "ip", "subject": limited_as}
+    assert c.post("/api/admin/reset", json=body, headers=AUTH).json()["subject"] == limited_as
+    assert get(c, user=None, ip="2001:db8:9::1") == 200
+
+
 def test_admin_reset_needs_the_token_and_is_off_by_default() -> None:
     c = admin_client()
     body = {"scope": "user", "subject": "x"}

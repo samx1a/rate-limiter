@@ -37,6 +37,8 @@ from webapp.identity import (
     client_ip,
     is_allowlisted,
     limit_subject,
+    parse_ip_subject,
+    parse_user,
     user_from_headers,
 )
 from webapp.problems import Problem, openapi_example
@@ -553,7 +555,15 @@ def create_app(
             """Clear one user's or one IP's usage, in Redis and in the local fallback."""
             require_bearer(request, admin_token, "admin endpoints need a bearer token")
             scope = Scope(body.scope)
-            subject = limit_subject(body.subject) if scope is Scope.IP else body.subject
+            try:
+                if scope is Scope.IP:
+                    subject = parse_ip_subject(body.subject)
+                else:
+                    subject = parse_user(body.subject)
+            except InvalidIdentity as exc:
+                # A subject that can't be a key would "reset" nothing and still say
+                # it worked, so whoever asked thinks the customer is unblocked.
+                raise Problem(422, "invalid_subject", str(exc)) from exc
             try:
                 reset = service.reset(scope, subject)
             except LimiterUnavailable as exc:
