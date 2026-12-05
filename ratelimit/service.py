@@ -210,17 +210,19 @@ class RateLimitService:
 
     def reset(self, scope: Scope, subject: str) -> list[str]:
         """Forget ``subject``'s usage for every policy of ``scope`` (in the store and in
-        any fallback), e.g. support unblocking a customer. Returns the policies reset."""
-        names = []
-        for policy in self._policies:
-            if policy.scope is not scope:
-                continue
-            key = self.key(policy, subject)
-            policy.limiter.reset(key)
+        any fallback), e.g. support unblocking a customer. Returns the policies reset.
+
+        Fallbacks first: they're in memory, so that can't fail, and during an outage
+        they're what is actually limiting. If the store is down, this still raises
+        ``LimiterUnavailable`` afterwards so the caller knows the store wasn't reset.
+        """
+        policies = [p for p in self._policies if p.scope is scope]
+        for policy in policies:
             if policy.fallback is not None:
-                policy.fallback.reset(key)
-            names.append(policy.name)
-        return names
+                policy.fallback.reset(self.key(policy, subject))
+        for policy in policies:
+            policy.limiter.reset(self.key(policy, subject))
+        return [p.name for p in policies]
 
     def _verdict(self, checks: list[tuple[Policy, str, int]], decisions: list[Decision]) -> Verdict:
         results = []

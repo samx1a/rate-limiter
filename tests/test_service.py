@@ -225,3 +225,22 @@ def test_a_failed_batch_goes_straight_to_the_fallbacks() -> None:
     assert verdict.allowed and verdict.degraded
     assert [r.decision.remaining for r in verdict.results] == [4, 1]  # from the fallbacks
     assert calls == 0
+
+
+def test_reset_clears_the_fallback_even_while_the_store_is_down() -> None:
+    clock = FakeClock()
+    fallbacks = [TokenBucket(2, 0.001, clock), TokenBucket(2, 0.001, clock)]
+    svc = RateLimitService(
+        [
+            Policy("ip", Scope.IP, BrokenLimiter(), period=1, fallback=fallbacks[0]),
+            Policy("ip-hourly", Scope.IP, BrokenLimiter(), period=1, fallback=fallbacks[1]),
+        ]
+    )
+    who = Identity(ip="1.2.3.4")
+    svc.check(who)
+    svc.check(who)
+    assert not svc.check(who).allowed  # the fallback is limiting during the outage
+    with pytest.raises(LimiterUnavailable):
+        svc.reset(Scope.IP, "1.2.3.4")  # the store couldn't be reset, and it says so
+    verdict = svc.check(who)
+    assert [r.decision.remaining for r in verdict.results] == [1, 1]  # both fallbacks were
