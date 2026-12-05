@@ -51,7 +51,10 @@ def get(base: str, path: str, headers: dict[str, str] | None = None) -> tuple[in
     raise AssertionError("unreachable")
 
 
-def main(base: str) -> list[str]:
+def main(base: str, backend: str = "redis") -> list[str]:
+    """Run every check against ``base``; returns what failed. ``backend`` is the
+    limit store the server should be using (production: Redis, shared by every
+    instance; on memory each instance would count on its own)."""
     problems: list[str] = []
 
     def check(ok: bool, what: str) -> None:
@@ -65,6 +68,7 @@ def main(base: str) -> list[str]:
     status, _, body = get(base, "/api/ready")
     ready = json.loads(body) if status in {200, 503} else {}
     check(status == 200 and ready.get("ok") is True, f"/api/ready is ok ({ready})")
+    check(ready.get("backend") == backend, f"limits are kept in {backend}")
     check(ready.get("breaker") in {None, "closed"}, "circuit breaker is closed")
 
     status, headers, body = get(base, "/")

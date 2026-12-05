@@ -29,7 +29,11 @@ def local_server() -> Iterator[str]:
 
 
 def test_smoke_passes_against_a_healthy_server(local_server: str) -> None:
-    assert smoke.main(local_server) == []
+    assert smoke.main(local_server, backend="memory") == []
+
+
+def test_smoke_fails_if_the_server_is_not_on_redis(local_server: str) -> None:
+    assert smoke.main(local_server) == ["limits are kept in redis"]
 
 
 def test_smoke_rejects_non_http_urls() -> None:
