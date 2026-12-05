@@ -1,4 +1,6 @@
-from loadtest.loadtest import max_admissible, percentile
+import pytest
+
+from loadtest.loadtest import main, max_admissible, percentile
 from ratelimit.limits import Algorithm, LimitSpec
 
 
@@ -138,3 +140,23 @@ def test_user_picker_even_and_zipf() -> None:
     assert max(counts) < 1000  # every pick is a real user
     first, second = UserPicker(1000, skew=1.0), UserPicker(1000, skew=1.0)
     assert [first.pick(n) for n in range(50)] == [second.pick(n) for n in range(50)]  # seeded
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ["--concurrency", "0"],
+        ["--users", "0"],
+        ["--duration", "-1"],
+        ["--rate", "0"],
+        ["--concurrency", "lots"],
+        ["--duration", "5", "--warmup", "5"],
+    ],
+)
+def test_nonsense_arguments_are_refused_before_sending_anything(
+    bad: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as info:
+        main(["--url", "http://127.0.0.1:9/never-called", *bad])
+    assert info.value.code == 2  # argparse's "usage error"
+    assert "error:" in capsys.readouterr().err

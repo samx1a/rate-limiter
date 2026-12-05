@@ -38,6 +38,7 @@ import statistics
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 
@@ -249,20 +250,38 @@ async def run(args: argparse.Namespace) -> Result:
     return result
 
 
+def positive(kind: type[int] | type[float]) -> Callable[[str], float]:
+    """An argparse type for numbers that must be > 0. ``--concurrency 0`` used to run
+    and report zero requests, which looks like a dead server rather than a typo."""
+
+    def parse(text: str) -> float:
+        try:
+            value = kind(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"expected a number, got {text!r}") from None
+        if value <= 0:
+            raise argparse.ArgumentTypeError(f"must be > 0, got {text}")
+        return value
+
+    return parse
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--url", required=True)
-    parser.add_argument("--duration", type=float, default=20)
+    parser.add_argument("--duration", type=positive(float), default=20)
     parser.add_argument(
         "--concurrency",
-        type=int,
+        type=positive(int),
         default=50,
         help="closed loop: number of workers; open loop: most requests in flight",
     )
     parser.add_argument(
-        "--rate", type=float, help="open loop: send this many requests per second on a schedule"
+        "--rate",
+        type=positive(float),
+        help="open loop: send this many requests per second on a schedule",
     )
-    parser.add_argument("--users", type=int, default=100)
+    parser.add_argument("--users", type=positive(int), default=100)
     parser.add_argument("--user-prefix", default="lt-")
     parser.add_argument(
         "--skew",
@@ -271,7 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="0 spreads requests evenly over users; 1 is Zipf-like (a few heavy users and "
         "a long tail), higher is more lopsided",
     )
-    parser.add_argument("--timeout", type=float, default=10)
+    parser.add_argument("--timeout", type=positive(float), default=10)
     parser.add_argument("--limit", help="the binding limit on the server, e.g. 10/10s")
     parser.add_argument(
         "--limit-keys",
@@ -292,9 +311,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    if args.rate is not None and args.rate <= 0:
-        raise SystemExit("--rate must be > 0")
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.warmup >= args.duration:
+        parser.error("--warmup must be shorter than --duration, or nothing gets measured")
 
     result = asyncio.run(run(args))
     print(json.dumps(asdict(result), indent=2))
