@@ -106,6 +106,7 @@ def test_allowlisted_ips_skip_every_limit() -> None:
     responses = [c.get("/api/hello", headers=inside) for _ in range(5)]
     assert all(r.status_code == 200 for r in responses)
     assert "RateLimit-Limit" not in responses[0].headers
+    assert responses[0].headers["Cache-Control"] == "no-store"
     outside = {"x-real-ip": "11.1.2.3"}
     assert [c.get("/api/hello", headers=outside).status_code for _ in range(2)] == [200, 429]
 

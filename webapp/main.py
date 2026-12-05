@@ -430,7 +430,10 @@ def create_app(
             response: Response,
         ) -> Verdict:
             if request.state.allowlisted:
-                return Verdict(True, ())  # no limits, no headers
+                # No limits, no limit headers. Still no-store: /api/hello's body has the
+                # caller's IP in it, which a shared cache must not hand to anyone else.
+                response.headers["Cache-Control"] = "no-store"
+                return Verdict(True, ())
             started = time.perf_counter()
             try:
                 verdict = service.check(identity, weight)
