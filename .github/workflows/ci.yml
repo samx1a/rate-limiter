@@ -124,6 +124,36 @@ jobs:
           tests/test_thread_safety.py tests/test_breaker.py tests/test_sweep.py tests/test_metrics.py
           tests/test_properties.py
 
+  package:
+    # The release workflow only runs on a tag, so a broken build would first show up
+    # in the middle of a release. This builds the wheel on every push, installs it
+    # away from the checkout (so nothing leaks in from the source tree) and serves
+    # from it. The Lua scripts and the demo page are data files; a packaging mistake
+    # would drop them without any error until a request needed them.
+    name: Wheel builds, installs and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.13"
+      - name: The current version has a CHANGELOG section (the release needs one)
+        run: python3 scripts/release_notes.py "$(python3 -c 'import ratelimit; print(ratelimit.__version__)')"
+      - run: uv build
+      - run: uv venv "$RUNNER_TEMP/wheel" && VIRTUAL_ENV="$RUNNER_TEMP/wheel" uv pip install "$(ls dist/*.whl)[serve]"
+      - name: Serve from the installed wheel
+        working-directory: ${{ runner.temp }}
+        run: |
+          wheel/bin/python -c "
+          from ratelimit.redis_limiters import script_source
+          for algorithm in ('fixed_window', 'sliding_window', 'sliding_counter', 'token_bucket'):
+              script_source(algorithm), script_source(algorithm, 'multi')
+          "
+          wheel/bin/uvicorn webapp.main:app --port 8000 &
+          for i in $(seq 1 30); do curl -fs localhost:8000/api/health && break; sleep 0.5; done
+          curl -fs localhost:8000/ | grep -q "<title>"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/api/hello)" = 200
+
   docker:
     name: Docker image builds and serves
     runs-on: ubuntu-latest
