@@ -189,3 +189,7 @@ def test_degraded_decisions_say_so_in_server_timing() -> None:
     response = c.get("/api/hello", headers={"x-user-id": "alice"})
     assert response.status_code == 200
     assert response.headers["Server-Timing"].endswith(';desc="degraded"')
+
+
+def test_head_on_ready_reports_503_while_redis_is_down() -> None:
+    assert TestClient(create_app(settings(fail_open=True))).head("/api/ready").status_code == 503

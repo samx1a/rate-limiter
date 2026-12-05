@@ -458,14 +458,17 @@ def create_app(
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
         return simulate(scenario)
 
-    @app.get("/api/health", response_model=schemas.Health)
+    # GET and HEAD: many load balancers and uptime checkers probe with HEAD, and a 405
+    # there reads as "server down".
+    @app.api_route("/api/health", methods=["GET", "HEAD"], response_model=schemas.Health)
     def health() -> dict[str, bool]:
         """Liveness: the process is up. Doesn't touch Redis on purpose, so a Redis
         outage never gets healthy app servers restarted."""
         return {"ok": True}
 
-    @app.get(
+    @app.api_route(
         "/api/ready",
+        methods=["GET", "HEAD"],
         response_model=schemas.Ready,
         response_model_exclude_none=True,
         responses={503: {"model": schemas.Ready, "description": "Redis is unreachable"}},

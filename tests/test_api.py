@@ -366,3 +366,11 @@ def test_limited_responses_are_never_cached() -> None:
     assert ok.headers["Cache-Control"] == "no-store"
     assert blocked.status_code == 429 and blocked.headers["Cache-Control"] == "no-store"
     assert "s-maxage" in c.get("/api/simulate").headers["Cache-Control"]  # still cacheable
+
+
+def test_health_checks_answer_head_too() -> None:
+    c = client()
+    for path in ("/api/health", "/api/ready"):
+        response = c.head(path)
+        assert response.status_code == 200, path
+        assert response.content == b""
