@@ -1,0 +1,106 @@
+"""Smoke test the live deployment: is it up, on Redis, and actually limiting?
+
+    python scripts/smoke.py                          # the live site
+    python scripts/smoke.py http://127.0.0.1:8000    # or anywhere else
+
+Standard library only, so it runs anywhere with no install. Exits non-zero and says
+what broke. Sends about 15 requests, well inside the per-IP limit.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+DEFAULT_URL = "https://rate-limiter-lac.vercel.app"
+
+
+class Unreachable(Exception):
+    pass
+
+
+def get(base: str, path: str, headers: dict[str, str] | None = None) -> tuple[int, Any, Any]:
+    """One GET. HTTP error statuses are answers, not failures. Connection errors (a
+    reset, a DNS hiccup) are retried twice, since one network blip shouldn't page
+    anyone; after that it's a real failure."""
+    if not base.startswith(("https://", "http://")):
+        raise ValueError(f"expected an http(s) URL, got {base!r}")
+    request = urllib.request.Request(  # noqa: S310 - scheme checked just above
+        base + path, headers={"user-agent": "smoke-test", **(headers or {})}
+    )
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310
+                return response.status, response.headers, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            if attempt == 2:
+                raise Unreachable(f"{path}: {error}") from error
+            time.sleep(2)
+    raise AssertionError("unreachable")
+
+
+def main(base: str) -> list[str]:
+    problems: list[str] = []
+
+    def check(ok: bool, what: str) -> None:
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok:
+            problems.append(what)
+
+    status, _, _ = get(base, "/api/health")
+    check(status == 200, "/api/health answers 200")
+
+    status, _, body = get(base, "/api/ready")
+    ready = json.loads(body) if status in {200, 503} else {}
+    check(status == 200 and ready.get("ok") is True, f"/api/ready is ok ({ready})")
+    check(ready.get("breaker") in {None, "closed"}, "circuit breaker is closed")
+
+    status, headers, body = get(base, "/")
+    check(status == 200 and "Content-Security-Policy" in headers, "demo page loads with a CSP")
+
+    # 20 requests at once as a fresh user (so earlier runs never matter). The bucket
+    # holds 10 and refills 1/s, so 10 get through, plus one per second the burst takes
+    # to arrive. Sending them one by one wouldn't work: at ~0.6s each the bucket
+    # refills nearly as fast as they arrive.
+    user = {"x-user-id": f"smoke-{uuid.uuid4().hex[:10]}"}
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        replies = list(pool.map(lambda _: get(base, "/api/hello", user), range(20)))
+    took = time.monotonic() - started
+    codes = sorted(status for status, _, _ in replies)
+    allowed = codes.count(200)
+    most = 10 + math.ceil(took)
+    check(
+        set(codes) <= {200, 429} and 10 <= allowed <= most,
+        f"user limit holds: {allowed} of 20 allowed in {took:.1f}s (expected 10-{most})",
+    )
+    blocked = [(headers, body) for status, headers, body in replies if status == 429]
+    check(bool(blocked), "some of the burst got a 429")
+    if blocked:
+        headers, body = blocked[0]
+        check("Retry-After" in headers, "the 429 says when to retry")
+        check(json.loads(body).get("type") == "/problems/rate-limited", "429 is a problem document")
+    return problems
+
+
+if __name__ == "__main__":
+    url = (sys.argv[1] if len(sys.argv) > 1 else DEFAULT_URL).rstrip("/")
+    started = time.monotonic()
+    try:
+        failed = main(url)
+    except Unreachable as error:
+        failed = [f"can't reach the site ({error})"]
+    print(
+        f"\n{url}: {'FAILED: ' + '; '.join(failed) if failed else 'all good'} "
+        f"({time.monotonic() - started:.1f}s)"
+    )
+    sys.exit(1 if failed else 0)
