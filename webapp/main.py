@@ -470,7 +470,23 @@ def create_app(
             headers={"Cache-Control": "public, max-age=300", "Content-Security-Policy": DEMO_CSP},
         )
 
-    @app.get("/api/simulate", tags=["demo page"])
+    @app.get(
+        "/api/simulate",
+        tags=["demo page"],
+        responses={
+            422: {
+                "description": "Unknown scenario",
+                "content": openapi_example(
+                    Problem(
+                        422,
+                        "invalid_request",
+                        "Some of the request is invalid.",
+                        errors=[{"loc": ["query", "scenario"], "msg": "...", "type": "enum"}],
+                    )
+                ),
+            }
+        },
+    )
     def simulate_route(
         response: Response, scenario: Scenario = Scenario.EDGE_BURST
     ) -> dict[str, Any]:

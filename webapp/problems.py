@@ -21,6 +21,7 @@ from http import HTTPStatus
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 MEDIA_TYPE = "application/problem+json"
@@ -62,6 +63,16 @@ def install(app: FastAPI) -> None:
             status_code=problem.status,
             headers=problem.headers,
             media_type=MEDIA_TYPE,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's own 422 is a different shape ({"detail": [...]}), so a client would
+        # need two error parsers. Same list of what's wrong, in the same envelope.
+        errors = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return await problem_response(
+            request,
+            Problem(422, "invalid_request", "Some of the request is invalid.", errors=errors),
         )
 
 

@@ -49,6 +49,7 @@ as `type`, as a plain code.
 |--------|---------|------|
 | 429 | `rate_limited` | over a limit; wait `Retry-After` |
 | 429 | `cost_exceeds_limit` | this request costs more than the whole limit; don't retry |
+| 422 | `invalid_request` | a query parameter or body field is wrong; `errors` says which |
 | 400 | `invalid_user_id` | `X-User-Id` isn't 1-64 of letters, digits, `_.@-` (still counts against the IP limit) |
 | 503 | `limiter_unavailable` | Redis is down, no local fallback, and `FAIL_OPEN=false` |
 | 401 | `unauthorized` | missing or wrong bearer token on metrics or admin |

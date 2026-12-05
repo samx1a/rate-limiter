@@ -409,3 +409,16 @@ def test_openapi_operation_ids_are_unique() -> None:
         schema = client().get("/openapi.json").json()
     ids = [op["operationId"] for path in schema["paths"].values() for op in path.values()]
     assert len(ids) == len(set(ids))
+
+
+def test_invalid_input_is_a_problem_document_too() -> None:
+    response = TestClient(create_app(Settings())).get("/api/simulate?scenario=nope")
+    assert response.status_code == 422
+    assert response.headers["Content-Type"] == "application/problem+json"
+    body = response.json()
+    assert body["type"] == "/problems/invalid-request"
+    assert body["errors"][0]["loc"] == ["query", "scenario"]
+    # and /docs says so, instead of FastAPI's default {"detail": [...]} shape
+    schema = TestClient(create_app(Settings())).get("/openapi.json").json()
+    documented = schema["paths"]["/api/simulate"]["get"]["responses"]["422"]
+    assert "application/problem+json" in documented["content"]
