@@ -97,9 +97,10 @@ tests.
   risk.
 - **Redis Cluster support in the client.** The app uses a plain Redis client, so it
   needs one endpoint: a single Redis, or a sharded database behind a proxy (that's
-  how Redis Cloud works). On a sharded database the batched script fails, because
-  it touches the IP key and the user key, which usually live in different slots.
-  Set `REDIS_BATCH=false` there. Or put a hash tag in the prefix,
+  how Redis Cloud works). On a sharded database the batched script is refused,
+  because it touches the IP key and the user key, which usually live in different
+  slots. The app notices, logs it once and checks the limits one by one from then
+  on; `REDIS_BATCH=false` skips the failed first try. Or put a hash tag in the prefix,
   `RATE_LIMIT_PREFIX={rl}`: Redis then hashes only the `rl` part, every key lands in
   one slot and batching works again, but one shard holds every key.
 - **Real auth.** The user id is a header so the demo is easy to poke at. In a real

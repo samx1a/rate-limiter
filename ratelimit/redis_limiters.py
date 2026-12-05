@@ -18,11 +18,23 @@ from typing import Any, TypeVar
 
 import redis
 from redis.backoff import NoBackoff
-from redis.exceptions import ClusterDownError, OutOfMemoryError, ReadOnlyError, TryAgainError
+from redis.exceptions import (
+    ClusterCrossSlotError,
+    ClusterDownError,
+    OutOfMemoryError,
+    ReadOnlyError,
+    TryAgainError,
+)
 from redis.retry import Retry
 
 from ratelimit.breaker import CircuitBreaker
-from ratelimit.decision import Decision, LimiterUnavailable, RateLimiter, validate_cost
+from ratelimit.decision import (
+    BatchUnsupported,
+    Decision,
+    LimiterUnavailable,
+    RateLimiter,
+    validate_cost,
+)
 from ratelimit.limits import Algorithm, LimitSpec
 
 NowMs = Callable[[], float]
@@ -236,7 +248,11 @@ def hit_many(checks: Sequence[tuple[RateLimiter, str, int]]) -> list[Decision]:
     args: list[Any] = [first._now_arg()]
     for limiter, (_, _, cost) in zip(limiters, checks, strict=True):
         args.extend(limiter._key_args(cost))
-    reply = first._call(lambda: first._multi_script(keys=keys, args=args))
+    try:
+        reply = first._call(lambda: first._multi_script(keys=keys, args=args))
+    except ClusterCrossSlotError as exc:
+        # A sharded database refuses a script whose keys are in different slots.
+        raise BatchUnsupported(f"the keys are in different slots: {exc}") from exc
     return [limiters[i]._decode(reply[i * 4 : i * 4 + 4]) for i in range(len(reply) // 4)]
 
 

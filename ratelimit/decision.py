@@ -55,6 +55,11 @@ class LimiterUnavailable(Exception):
     """The limiter's backing store (e.g. Redis) could not be reached."""
 
 
+class BatchUnsupported(Exception):
+    """The store can't check several keys in one step, and never will (e.g. a sharded
+    Redis where the keys live in different slots). Not an outage: retrying won't help."""
+
+
 def validate_cost(cost: int) -> None:
     if not isinstance(cost, int) or isinstance(cost, bool) or cost < 1:
         raise ValueError(f"cost must be a positive integer, got {cost!r}")

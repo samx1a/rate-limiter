@@ -15,6 +15,8 @@ Fixed:
   of a 500 on every request.
 - After a failed batch check, the fallbacks decide straight away instead of asking
   Redis again per limit (up to three timeouts on one request).
+- On a sharded Redis, which refuses the batched script (CROSSSLOT), the app turns
+  batching off by itself and logs it once, instead of a 500 on every request.
 - Admin reset clears the local fallback even while Redis is down.
 - Calls already in flight when the breaker opens no longer restart its cooldown.
 - `/api/ready` is a 503, not a 500, for any Redis error (a bad ACL, say).

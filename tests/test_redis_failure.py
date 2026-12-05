@@ -1,5 +1,6 @@
 """What happens when Redis is down: fail open (default) or fail closed."""
 
+import logging
 import time
 from typing import Any
 
@@ -264,3 +265,40 @@ def test_ready_is_a_503_not_a_500_when_redis_refuses_the_ping(
     response = TestClient(create_app(settings(fail_open=True))).get("/api/ready")
     assert response.status_code == 503
     assert response.json()["error"] == "NoPermissionError"
+
+
+class ShardedRedis(FlakyRedis):
+    """Single-key scripts work; the batched one is refused, like a sharded database
+    does when the keys are in different slots."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.batched_calls = 0
+
+    def register_script(self, source: str) -> Any:
+        def run(keys: list[str], args: list[Any]) -> list[Any]:
+            if len(keys) > 1:
+                self.batched_calls += 1
+                raise redis.exceptions.ClusterCrossSlotError(
+                    "Keys in request don't hash to the same slot"
+                )
+            return [1, 4, "0", "1000"]
+
+        return run
+
+
+def test_a_store_that_cannot_batch_turns_batching_off_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    on_redis = Settings(backend=Backend.REDIS, redis_url=DEAD_REDIS)
+    client = ShardedRedis()
+    app = create_app(on_redis, build_service(on_redis, client))  # type: ignore[arg-type]
+    c = TestClient(app)
+    assert c.get("/api/info").json()["redis_batch"] is True
+    with caplog.at_level(logging.WARNING, logger="ratelimit.service"):
+        codes = [c.get("/api/hello", headers={"x-user-id": "alice"}).status_code for _ in range(5)]
+    assert codes == [200] * 5  # not a 500 each
+    assert client.batched_calls == 1  # tried once, then stopped asking
+    warnings = [r for r in caplog.records if r.name == "ratelimit.service"]
+    assert [r.event for r in warnings] == ["batching_off"]  # type: ignore[attr-defined]
+    assert c.get("/api/info").json()["redis_batch"] is False

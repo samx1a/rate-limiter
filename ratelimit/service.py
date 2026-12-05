@@ -26,7 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from ratelimit.decision import Decision, LimiterUnavailable, RateLimiter
+from ratelimit.decision import BatchUnsupported, Decision, LimiterUnavailable, RateLimiter
 from ratelimit.metrics import Metrics
 
 log = logging.getLogger(__name__)
@@ -141,6 +141,8 @@ class RateLimitService:
         if self._batch is not None and len(checks) > 1:
             try:
                 decisions = self._batch([(p.limiter, key, cost) for p, key, cost in checks])
+            except BatchUnsupported as exc:
+                self._stop_batching(exc)  # and check one by one below, this time and after
             except LimiterUnavailable as exc:
                 # Go one by one below, which knows each policy's fallback. Don't ask
                 # the store again on the way: it's one store, it just failed, and on a
@@ -175,6 +177,26 @@ class RateLimitService:
             if not decision.allowed:
                 return Verdict(False, tuple(results), degraded=degraded)
         return Verdict(True, tuple(results), degraded=degraded)
+
+    @property
+    def batching(self) -> bool:
+        """Are limits checked in one step? Can turn False at runtime, see below."""
+        return self._batch is not None
+
+    def _stop_batching(self, exc: BatchUnsupported) -> None:
+        """The store can't batch and never will, so stop asking. Without this every
+        request would fail the same way (on a sharded Redis: a 500 each time)."""
+        with self._down_lock:
+            if self._batch is None:
+                return  # another thread got here first
+            self._batch = None
+        log.warning(
+            "checking limits in one step isn't possible on this store (%s); checking "
+            "them one by one from now on. Set REDIS_BATCH=false to skip this, or see "
+            "docs/ARCHITECTURE.md for a prefix that keeps batching on.",
+            exc,
+            extra={"event": "batching_off"},
+        )
 
     def _mark_down(self, policy: Policy, exc: Exception) -> None:
         with self._down_lock:

@@ -618,7 +618,7 @@ def create_app(
             "algorithm": str(settings.algorithm),
             "limits": {"ip": str(settings.ip_limit), "user": str(settings.user_limit)},
             "algorithms": {name: str(a) for name, a in settings.algorithms.items()},
-            "redis_batch": settings.batching,
+            "redis_batch": service.batching,  # can turn off at runtime (a sharded Redis)
             "local_fallback": settings.local_fallback,
             "fail_open": settings.fail_open,
         }
