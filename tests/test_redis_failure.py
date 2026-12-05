@@ -51,6 +51,8 @@ def test_fail_closed_returns_503() -> None:
     assert response.headers["Retry-After"] == "1"
     assert response.json()["error"] == "limiter_unavailable"
     assert response.headers["Content-Type"] == "application/problem+json"
+    # The failed check still shows up in the latency histogram.
+    assert "ratelimit_check_duration_ms_count 1" in c.get("/api/metrics").text
 
 
 def test_local_fallback_keeps_limiting_when_redis_is_down() -> None:

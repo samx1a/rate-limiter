@@ -416,6 +416,9 @@ def create_app(
             try:
                 verdict = service.check(identity, weight)
             except LimiterUnavailable as exc:  # only reached when FAIL_OPEN=false
+                # Record it too: a check that timed out is exactly the slow one the
+                # histogram is there to show.
+                service.metrics.observe_latency((time.perf_counter() - started) * 1000)
                 # While the breaker is open nothing will change until its cooldown
                 # ends, so say exactly that instead of inviting a retry every second.
                 wait = breaker.retry_after() if breaker is not None else 0.0
