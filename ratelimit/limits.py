@@ -50,8 +50,15 @@ class LimitSpec:
         return self.requests / self.period
 
     def __str__(self) -> str:
-        period = f"{self.period:g}s"
-        return f"{self.requests}/{period}"
+        """Written the way you'd configure it, in the largest whole unit: ``60/1m``,
+        ``10/10s``, ``1000/1d``. ``parse_limit`` reads it back to the same spec."""
+        for unit, seconds in (("d", 86400), ("h", 3600), ("m", 60)):
+            amount = self.period / seconds
+            if amount >= 1 and amount.is_integer():
+                return f"{self.requests}/{int(amount)}{unit}"
+        # 17 significant digits: a float written this way reads back exactly. (The
+        # old "{:g}" kept 6, so 1234567s came out as "1.23457e+06s".)
+        return f"{self.requests}/{self.period:.17g}s"
 
 
 def parse_limit(text: str) -> LimitSpec:

@@ -67,7 +67,7 @@ def test_health_and_info_are_not_limited() -> None:
         assert c.get("/api/health").status_code == 200
     info = c.get("/api/info").json()
     assert info["algorithm"] == "token_bucket"
-    assert info["limits"] == {"ip": "1/60s", "user": "3/60s"}
+    assert info["limits"] == {"ip": "1/1m", "user": "3/1m"}
 
 
 def test_ready_without_redis() -> None:

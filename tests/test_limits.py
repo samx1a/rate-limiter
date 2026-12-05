@@ -1,4 +1,6 @@
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from ratelimit import FakeClock
 from ratelimit.algorithms.counter import NaiveCounter
@@ -44,10 +46,36 @@ def test_parse_limit_rejects_bad_input(text: str, message: str) -> None:
         parse_limit(text)
 
 
-def test_spec_rate_and_str() -> None:
-    spec = parse_limit("30/1m")
-    assert spec.rate == 0.5
-    assert str(spec) == "30/60s"
+def test_spec_rate() -> None:
+    assert parse_limit("30/1m").rate == 0.5
+
+
+@pytest.mark.parametrize(
+    ("spec", "text"),
+    [
+        (LimitSpec(30, 60), "30/1m"),
+        (LimitSpec(10, 10), "10/10s"),
+        (LimitSpec(5, 90), "5/90s"),  # not a whole number of minutes
+        (LimitSpec(5, 5400), "5/90m"),
+        (LimitSpec(1000, 86400), "1000/1d"),
+        (LimitSpec(3, 0.5), "3/0.5s"),
+        (LimitSpec(7, 1234567), "7/1234567s"),
+    ],
+)
+def test_spec_str_is_how_you_would_write_it(spec: LimitSpec, text: str) -> None:
+    assert str(spec) == text
+
+
+@given(
+    requests=st.integers(1, 10**9),
+    period=st.one_of(
+        st.integers(1, 10**8).map(float),
+        st.floats(0.001, 10**6, allow_nan=False, allow_infinity=False),
+    ),
+)
+def test_spec_str_reads_back_to_the_same_spec(requests: int, period: float) -> None:
+    spec = LimitSpec(requests, period)
+    assert parse_limit(str(spec)) == spec
 
 
 @pytest.mark.parametrize(

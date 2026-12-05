@@ -47,7 +47,7 @@ class Info(BaseModel):
     version: str
     backend: str
     algorithm: str
-    limits: dict[str, str] = Field(examples=[{"ip": "60/60s", "user": "10/10s"}])
+    limits: dict[str, str] = Field(examples=[{"ip": "60/1m", "user": "10/10s"}])
     algorithms: dict[str, str]
     redis_batch: bool
     local_fallback: bool
