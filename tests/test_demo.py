@@ -83,3 +83,17 @@ def test_inline_script_finder_handles_what_a_regex_would_miss() -> None:
         '<SCRIPT>c()</SCRIPT><script src="/x.js"></script><p>not <b>code</b></p>'
     )
     assert inline_scripts(html) == ["a()", "b()", "c()"]  # external scripts skipped
+
+
+def test_csp_has_no_unsafe_inline_at_all() -> None:
+    import base64
+    import hashlib
+
+    page = TestClient(create_app(Settings())).get("/")
+    csp = page.headers["Content-Security-Policy"]
+    assert "unsafe-inline" not in csp
+    start = page.text.index("<style>") + len("<style>")
+    style = page.text[start : page.text.index("</style>", start)]
+    digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+    assert f"style-src 'sha256-{digest}'" in csp
+    assert 'style="' not in page.text  # an inline style attribute would now be blocked

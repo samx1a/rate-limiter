@@ -130,20 +130,22 @@ DEMO_PAGE = (Path(__file__).parent / "static" / "index.html").read_text(encoding
 
 
 class _InlineScripts(HTMLParser):
-    """Collects the text of every inline <script> (ones without src=).
+    """Collects the text of every inline <script> (ones without src=), or of every
+    <style> when ``tag="style"``.
 
     A real HTML parser rather than a regex: a regex like <script>(.*?)</script> misses
     <script type="module">, </script > and friends (CodeQL flags exactly that). Here a
     missed script would only get blocked by the CSP, but it should still be right.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, tag: str = "script") -> None:
         super().__init__(convert_charrefs=False)
+        self.tag = tag
         self.scripts: list[str] = []
         self._current: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "script" and not any(name == "src" for name, _ in attrs):
+        if tag == self.tag and not any(name == "src" for name, _ in attrs):
             self._current = []
 
     def handle_data(self, data: str) -> None:
@@ -151,31 +153,33 @@ class _InlineScripts(HTMLParser):
             self._current.append(data)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "script" and self._current is not None:
+        if tag == self.tag and self._current is not None:
             self.scripts.append("".join(self._current))
             self._current = None
 
 
-def inline_scripts(html: str) -> list[str]:
-    parser = _InlineScripts()
+def inline_scripts(html: str, tag: str = "script") -> list[str]:
+    parser = _InlineScripts(tag)
     parser.feed(html)
     parser.close()
     return parser.scripts
 
 
-def _script_hashes(html: str) -> str:
-    """CSP hashes of the page's inline scripts, so the policy can allow exactly those
-    scripts and nothing an attacker manages to inject."""
-    scripts = inline_scripts(html)
-    digests = (base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in scripts)
+def _hashes(html: str, tag: str) -> str:
+    """CSP hashes of the page's inline <script> or <style> blocks, so the policy allows
+    exactly those and nothing an attacker manages to inject."""
+    blocks = inline_scripts(html, tag)
+    digests = (base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() for b in blocks)
     return " ".join(f"'sha256-{d}'" for d in digests)
 
 
 DEMO_CSP = "; ".join(
     [
         "default-src 'none'",
-        f"script-src {_script_hashes(DEMO_PAGE)}",
-        "style-src 'unsafe-inline'",  # one <style> block and two style="" attributes
+        f"script-src {_hashes(DEMO_PAGE, 'script')}",
+        # By hash too: the page has one <style> block and no style="" attributes. (The
+        # script setting element.style.width is CSSOM, which CSP doesn't block.)
+        f"style-src {_hashes(DEMO_PAGE, 'style')}",
         "connect-src 'self'",  # fetch() to /api/*
         "img-src 'self' data:",
         "base-uri 'none'",
