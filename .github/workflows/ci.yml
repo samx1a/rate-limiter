@@ -71,6 +71,40 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv run pytest -v --cov --cov-report=term
 
+  lowest:
+    # pyproject promises fastapi>=0.115 and redis>=5.0.1. This runs the tests on
+    # exactly those (and the oldest allowed version of every other direct
+    # dependency), so the promise gets checked instead of assumed. The first run
+    # found a test that crashed on redis 5.0.1.
+    name: Oldest allowed dependencies (Python 3.11)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+    env:
+      REDIS_URL: redis://localhost:6379/0
+      REQUIRE_REDIS: "1"
+      REDIS_DISPOSABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.11"
+      - run: uv venv
+      # The old Starlette test client imports httpx itself (the app never does), and
+      # httpx 0.28 dropped an argument it uses. A range, because anything named here
+      # counts as direct, and "lowest" would otherwise pick httpx 0.7.
+      - run: uv pip install --resolution lowest-direct -e ".[dev]" "httpx>=0.27,<0.28"
+      # Old Starlette uses anyio names that newer anyio warns about. Those warnings
+      # are about the old versions, not this code, so they don't fail this job.
+      - run: .venv/bin/python -m pytest -v -W "ignore::DeprecationWarning"
+
   free-threaded:
     # Python without the GIL: threads really run at the same time, so a missing lock
     # shows up far more often. Only the in-memory, thread-heavy tests run here (the
