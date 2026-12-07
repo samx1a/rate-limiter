@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write  # to create the release
+      actions: read  # to check CI passed on the tagged commit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
@@ -24,6 +25,16 @@ jobs:
           code_version=$(python3 -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('ratelimit/__init__.py').read()).group(1))")
           test "v$code_version" = "$GITHUB_REF_NAME" || {
             echo "tag $GITHUB_REF_NAME but ratelimit.__version__ is $code_version"; exit 1; }
+      # A tag can point at any commit, including one whose CI failed (or never ran,
+      # if it was never on main). Only release code that passed.
+      - name: CI must have passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$GITHUB_SHA" \
+            --status success --json databaseId --jq length)
+          test "$passed" -gt 0 || {
+            echo "CI hasn't passed on $GITHUB_SHA, so not releasing it"; exit 1; }
       - run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
       - run: uv build
       - name: Publish the GitHub release
