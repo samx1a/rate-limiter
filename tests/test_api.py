@@ -525,6 +525,7 @@ def test_every_problem_type_leads_to_an_explanation() -> None:
         page = c.get("/problems/" + error.replace("_", "-"))
         assert page.status_code == 200, error
         assert page.headers["Content-Type"].startswith("text/html")
+        assert page.headers["Content-Security-Policy"].startswith("default-src 'none'")
     assert c.get("/problems/made-up").status_code == 404
 
 

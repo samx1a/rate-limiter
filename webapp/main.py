@@ -559,7 +559,13 @@ def create_app(
         page = explanation_page(slug)
         if page is None:
             raise Problem(404, "not_found", f"no problem type {slug!r}")
-        return HTMLResponse(page, headers={"Cache-Control": "public, max-age=3600"})
+        # No scripts, styles or images at all, so the tightest policy there is.
+        headers = {
+            "Cache-Control": "public, max-age=3600",
+            "Content-Security-Policy": "default-src 'none'; base-uri 'none'; form-action 'none'; "
+            "frame-ancestors 'none'",
+        }
+        return HTMLResponse(page, headers=headers)
 
     @app.get("/api/health", tags=["operations"], response_model=schemas.Health)
     def health() -> dict[str, bool]:
