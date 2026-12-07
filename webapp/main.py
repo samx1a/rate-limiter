@@ -743,6 +743,27 @@ def warn_about_allowlist(settings: Settings) -> None:
             )
 
 
+MIN_TOKEN_LENGTH = 32
+
+
+def warn_about_tokens(settings: Settings) -> None:
+    """Nothing limits wrong guesses at the admin or metrics token (those endpoints
+    aren't rate limited), so a short one like "admin123" can simply be guessed."""
+    for name, token in (
+        ("ADMIN_TOKEN", settings.admin_token),
+        ("METRICS_TOKEN", settings.metrics_token),
+    ):
+        if token is not None and len(token) < MIN_TOKEN_LENGTH:
+            log.warning(
+                "%s is only %d characters and nothing limits wrong guesses at it; use %d "
+                "or more random characters (openssl rand -hex 32)",
+                name,
+                len(token),
+                MIN_TOKEN_LENGTH,
+                extra={"event": "config_warning"},
+            )
+
+
 def describe(settings: Settings) -> str:
     """One line saying how this instance is set up, logged at startup. When limits
     behave oddly, the first question is what the server was actually running with.
@@ -774,6 +795,7 @@ def _app_from_env() -> FastAPI:
     warn_about_proxy_setup(settings, os.environ)
     warn_about_batching(settings)
     warn_about_allowlist(settings)
+    warn_about_tokens(settings)
     return create_app(settings)
 
 

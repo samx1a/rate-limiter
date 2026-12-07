@@ -566,3 +566,16 @@ def test_startup_line_says_how_it_is_set_up_without_the_password() -> None:
     assert "hunter2" not in line
     assert "limits=ip 60/1m token_bucket, user 10/10s token_bucket" in line
     assert "trusted_ip_header=x-real-ip" in line
+
+
+def test_warns_about_tokens_short_enough_to_guess(caplog: pytest.LogCaptureFixture) -> None:
+    from webapp.main import warn_about_tokens
+
+    strong = "a" * 64
+    with caplog.at_level(logging.WARNING, logger="webapp.main"):
+        warn_about_tokens(Settings(admin_token=strong, metrics_token=strong))
+        warn_about_tokens(Settings())  # neither set: nothing to guess
+        warn_about_tokens(Settings(admin_token="admin123", metrics_token=strong))
+    (record,) = caplog.records
+    assert record.getMessage().startswith("ADMIN_TOKEN is only 8 characters")
+    assert "admin123" not in record.getMessage()
