@@ -42,7 +42,7 @@ from webapp.identity import (
     parse_user,
     user_from_headers,
 )
-from webapp.problems import Problem, openapi_example
+from webapp.problems import Problem, openapi_example, problem_response
 from webapp.problems import install as install_problems
 from webapp.settings import Backend, Settings
 from webapp.simulate import Scenario, simulate
@@ -384,6 +384,24 @@ def create_app(
         token = logs.request_id.set(rid)
         try:
             response = await call_next(request)
+        except Exception:
+            # A bug. Log it here, while the request id is still set, so the traceback
+            # carries the same id the client gets back. The client gets the usual
+            # problem document and no internals.
+            log.exception(
+                "unhandled error in %s %s",
+                request.method,
+                request.url.path,
+                extra={"request_id": rid, "event": "unhandled_error"},
+            )
+            response = problem_response(
+                Problem(
+                    500,
+                    "internal_error",
+                    "Something went wrong on our side. Quote the request id if you report it.",
+                    request_id=rid,
+                )
+            )
         finally:
             logs.request_id.reset(token)
         for name, value in SECURITY_HEADERS.items():

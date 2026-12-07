@@ -476,3 +476,25 @@ def test_unknown_paths_and_methods_are_problem_documents() -> None:
     assert wrong.status_code == 405
     assert wrong.json()["error"] == "method_not_allowed"
     assert wrong.headers["Allow"] == "GET"  # still says what would work
+
+
+def test_a_bug_is_a_500_problem_document_with_the_request_id(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    app = create_app(Settings())
+
+    def broken(identity: object, weight: int = 1) -> object:
+        raise RuntimeError("secret internals")
+
+    monkeypatch.setattr(app.state.service, "check", broken)
+    with caplog.at_level(logging.ERROR, logger="webapp.main"):
+        response = TestClient(app).get("/api/hello", headers={"x-request-id": "bug-123"})
+    assert response.status_code == 500
+    assert response.headers["Content-Type"] == "application/problem+json"
+    assert response.headers["X-Request-ID"] == "bug-123"
+    body = response.json()
+    assert (body["error"], body["request_id"]) == ("internal_error", "bug-123")
+    assert "secret internals" not in response.text  # no internals to the client
+    (record,) = caplog.records
+    assert record.request_id == "bug-123"  # type: ignore[attr-defined]  # same id in the log
+    assert record.exc_info is not None  # with the traceback

@@ -56,23 +56,23 @@ class Problem(Exception):
         }
 
 
+def problem_response(problem: Problem) -> JSONResponse:
+    return JSONResponse(
+        problem.body(), status_code=problem.status, headers=problem.headers, media_type=MEDIA_TYPE
+    )
+
+
 def install(app: FastAPI) -> None:
     @app.exception_handler(Problem)
-    async def problem_response(request: Request, problem: Problem) -> JSONResponse:
-        return JSONResponse(
-            problem.body(),
-            status_code=problem.status,
-            headers=problem.headers,
-            media_type=MEDIA_TYPE,
-        )
+    async def handle_problem(request: Request, problem: Problem) -> JSONResponse:
+        return problem_response(problem)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         # 404 for an unknown path, 405 for the wrong method (its Allow header is kept).
         error = HTTPStatus(exc.status_code).phrase.lower().replace(" ", "_")
-        return await problem_response(
-            request,
-            Problem(exc.status_code, error, str(exc.detail), headers=dict(exc.headers or {})),
+        return problem_response(
+            Problem(exc.status_code, error, str(exc.detail), headers=dict(exc.headers or {}))
         )
 
     @app.exception_handler(RequestValidationError)
@@ -80,9 +80,8 @@ def install(app: FastAPI) -> None:
         # FastAPI's own 422 is a different shape ({"detail": [...]}), so a client would
         # need two error parsers. Same list of what's wrong, in the same envelope.
         errors = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
-        return await problem_response(
-            request,
-            Problem(422, "invalid_request", "Some of the request is invalid.", errors=errors),
+        return problem_response(
+            Problem(422, "invalid_request", "Some of the request is invalid.", errors=errors)
         )
 
 
