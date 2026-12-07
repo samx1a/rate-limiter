@@ -36,6 +36,7 @@ HELP = {
     "ratelimit_memory_evictions_total": "Active keys dropped to stay under MEMORY_MAX_KEYS.",
     "ratelimit_check_duration_ms": "How long limit checks took, in milliseconds.",
     "ratelimit_batching": "1 while both limits are checked in one Redis call, else 0.",
+    "ratelimit_build_info": "Always 1; the labels say which version and commit is running.",
 }
 
 
@@ -47,6 +48,7 @@ class Metrics:
         self._latency_sum_ms = 0.0
         self._gauges: dict[str, Callable[[], float]] = {}
         self._read_counters: dict[str, Callable[[], float]] = {}
+        self._info: dict[str, Labels] = {}
 
     def inc(self, name: str, amount: int = 1, **labels: str) -> None:
         key = (name, tuple(sorted(labels.items())))
@@ -57,6 +59,12 @@ class Metrics:
         """A value read fresh at render time, e.g. whether the breaker is open."""
         with self._lock:
             self._gauges[name] = read
+
+    def info(self, name: str, **labels: str) -> None:
+        """A constant 1 whose labels carry facts, like the running version. The usual
+        Prometheus way to put "which build is this" on the same graphs as the rest."""
+        with self._lock:
+            self._info[name] = tuple(sorted(labels.items()))
 
     def counter(self, name: str, read: Callable[[], float]) -> None:
         """A counter kept somewhere else (e.g. how often the breaker opened), read at
@@ -82,7 +90,11 @@ class Metrics:
             total_ms = self._latency_sum_ms
             gauges = sorted(self._gauges.items())
             read_counters = sorted(self._read_counters.items())
+            info = sorted(self._info.items())
         lines: list[str] = []
+        for name, labels in info:
+            lines.extend(_header(name, "gauge"))
+            lines.append(f"{name}{_labels(labels)} 1")
         for name, read in gauges:
             lines.extend(_header(name, "gauge"))
             lines.append(f"{name} {read():g}")

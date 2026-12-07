@@ -342,6 +342,9 @@ def create_app(
     # the store turns out not to support that (a sharded Redis), so it's worth seeing.
     svc = service
     service.metrics.gauge("ratelimit_batching", lambda: svc.batching)
+    service.metrics.info(
+        "ratelimit_build_info", version=__version__, commit=settings.commit or "unknown"
+    )
 
     warn_about_unreachable_weights(service, {"/api/report": EXPENSIVE_WEIGHT})
 

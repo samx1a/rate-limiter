@@ -532,6 +532,7 @@ def test_info_says_which_commit_is_running() -> None:
     assert client().get("/api/info").json()["commit"] is None
     built = TestClient(create_app(Settings(commit="274cff9")))
     assert built.get("/api/info").json()["commit"] == "274cff9"
+    assert 'commit="274cff9"' in built.get("/api/metrics").text  # and in the build info metric
 
 
 def test_warns_when_the_allowlist_covers_everything(caplog: pytest.LogCaptureFixture) -> None:

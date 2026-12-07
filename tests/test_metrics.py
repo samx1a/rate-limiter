@@ -89,3 +89,9 @@ def test_help_comes_right_before_type() -> None:
     lines = m.render().splitlines()
     i = lines.index("# TYPE ratelimit_decisions_total counter")
     assert lines[i - 1].startswith("# HELP ratelimit_decisions_total Limit checks")
+
+
+def test_info_metrics_carry_their_facts_in_labels() -> None:
+    m = Metrics()
+    m.info("ratelimit_build_info", version="0.3.0", commit="abc")
+    assert 'ratelimit_build_info{commit="abc",version="0.3.0"} 1' in m.render()
