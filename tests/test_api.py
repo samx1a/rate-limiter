@@ -532,3 +532,17 @@ def test_info_says_which_commit_is_running() -> None:
     assert client().get("/api/info").json()["commit"] is None
     built = TestClient(create_app(Settings(commit="274cff9")))
     assert built.get("/api/info").json()["commit"] == "274cff9"
+
+
+def test_warns_when_the_allowlist_covers_everything(caplog: pytest.LogCaptureFixture) -> None:
+    from webapp.main import warn_about_allowlist
+
+    def allow(*networks: str) -> Settings:
+        return Settings(ip_allowlist=tuple(ipaddress.ip_network(n) for n in networks))
+
+    with caplog.at_level(logging.WARNING, logger="webapp.main"):
+        warn_about_allowlist(allow("10.0.0.0/8", "2001:db8::/32"))
+        warn_about_allowlist(allow("0.0.0.0/0", "::/0"))
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(messages) == 2
+    assert "every IPv4 address" in messages[0] and "every IPv6 address" in messages[1]

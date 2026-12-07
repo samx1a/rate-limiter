@@ -719,11 +719,27 @@ def warn_about_batching(settings: Settings) -> None:
         )
 
 
+def warn_about_allowlist(settings: Settings) -> None:
+    """0.0.0.0/0 or ::/0 in IP_ALLOWLIST matches every address of that kind, so
+    nothing from it is limited at all. Easy to paste from a firewall rule by
+    mistake, and the app would look perfectly healthy."""
+    for network in settings.ip_allowlist:
+        if network.prefixlen == 0:
+            log.warning(
+                "IP_ALLOWLIST contains %s, which is every IPv%d address: none of them "
+                "are rate limited",
+                network,
+                network.version,
+                extra={"event": "config_warning"},
+            )
+
+
 def _app_from_env() -> FastAPI:
     settings = Settings.from_env()
     logs.configure(settings.log_format, settings.log_level)
     warn_about_proxy_setup(settings, os.environ)
     warn_about_batching(settings)
+    warn_about_allowlist(settings)
     return create_app(settings)
 
 
