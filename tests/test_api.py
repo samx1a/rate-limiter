@@ -546,3 +546,21 @@ def test_warns_when_the_allowlist_covers_everything(caplog: pytest.LogCaptureFix
     messages = [r.getMessage() for r in caplog.records]
     assert len(messages) == 2
     assert "every IPv4 address" in messages[0] and "every IPv6 address" in messages[1]
+
+
+def test_startup_line_says_how_it_is_set_up_without_the_password() -> None:
+    from webapp.main import describe
+
+    line = describe(
+        Settings(
+            backend=Backend.REDIS,
+            redis_url="rediss://default:hunter2@db.example.com:6380",
+            commit="274cff9e1d0b",
+            trusted_ip_header="x-real-ip",
+        )
+    )
+    assert "(274cff9)" in line
+    assert "redis=rediss://default:***@db.example.com:6380" in line
+    assert "hunter2" not in line
+    assert "limits=ip 60/1m token_bucket, user 10/10s token_bucket" in line
+    assert "trusted_ip_header=x-real-ip" in line

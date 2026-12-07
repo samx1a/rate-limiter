@@ -734,9 +734,34 @@ def warn_about_allowlist(settings: Settings) -> None:
             )
 
 
+def describe(settings: Settings) -> str:
+    """One line saying how this instance is set up, logged at startup. When limits
+    behave oddly, the first question is what the server was actually running with.
+    The Redis password is masked."""
+    parts = [
+        f"rate-limiter {__version__}" + (f" ({settings.commit[:7]})" if settings.commit else ""),
+        f"backend={settings.backend}",
+    ]
+    if settings.backend is Backend.REDIS:
+        parts.append(f"redis={settings.redis_url_redacted}")
+    parts += [
+        "limits="
+        + ", ".join(
+            f"{name} {spec} {settings.algorithms[name]}"
+            for name, spec in (("ip", settings.ip_limit), ("user", settings.user_limit))
+        ),
+        f"batching={settings.batching}",
+        f"local_fallback={settings.local_fallback}",
+        f"fail_open={settings.fail_open}",
+        f"trusted_ip_header={settings.trusted_ip_header}",
+    ]
+    return " ".join(parts)
+
+
 def _app_from_env() -> FastAPI:
     settings = Settings.from_env()
     logs.configure(settings.log_format, settings.log_level)
+    log.info(describe(settings), extra={"event": "startup"})
     warn_about_proxy_setup(settings, os.environ)
     warn_about_batching(settings)
     warn_about_allowlist(settings)
