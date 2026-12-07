@@ -579,3 +579,14 @@ def test_warns_about_tokens_short_enough_to_guess(caplog: pytest.LogCaptureFixtu
     (record,) = caplog.records
     assert record.getMessage().startswith("ADMIN_TOKEN is only 8 characters")
     assert "admin123" not in record.getMessage()
+
+
+def test_wrong_token_guesses_spend_the_ip_limit() -> None:
+    c = admin_client(ip=3)
+    body = {"scope": "user", "subject": "x"}
+    wrong = {"authorization": "Bearer guess", "x-real-ip": "203.0.113.50"}
+    codes = [c.post("/api/admin/reset", json=body, headers=wrong).status_code for _ in range(4)]
+    assert codes == [401, 401, 401, 429]  # the fourth guess hits the IP limit
+    right = {**AUTH, "x-real-ip": "203.0.113.51"}
+    for _ in range(5):  # the right token never spends anything
+        assert c.post("/api/admin/reset", json=body, headers=right).status_code == 200

@@ -28,6 +28,7 @@ Fixed:
 - The fallback's keys are freed when Redis comes back (nothing swept them after).
 - Admin reset's 503 waits for the breaker's cooldown, like the limited endpoints.
 - A bug is a 500 problem document with the request id, logged with that same id.
+- Wrong admin or metrics tokens spend from the caller's IP limit, so guessing hits a 429.
 
 New:
 

@@ -453,6 +453,21 @@ def create_app(
         wait = breaker.retry_after() if breaker is not None else 0.0
         return max(1, whole_seconds(wait))
 
+    def check_token(request: Request, token: str, message: str) -> None:
+        """require_bearer, but every wrong guess also spends from the caller's per-IP
+        limit, so guessing the token runs into a 429 after IP_LIMIT tries. The right
+        token spends nothing, so a metrics scraper never gets limited."""
+        try:
+            require_bearer(request, token, message)
+        except Problem:
+            peer = request.client.host if request.client else None
+            ip = client_ip(
+                peer, request.headers, settings.trusted_ip_header, settings.trusted_proxy_hops
+            )
+            if not is_allowlisted(ip, settings.ip_allowlist):
+                reject_if_ip_limited(Identity(ip=limit_subject(ip)))
+            raise
+
     # A plain (sync) dependency: FastAPI runs it in a worker thread, so a slow
     # limiter store never blocks the event loop.
     def rate_limited(weight: int = 1) -> Callable[..., Verdict]:
@@ -625,7 +640,7 @@ def create_app(
     def metrics(request: Request) -> PlainTextResponse:
         """Prometheus text format. Per process: each server instance has its own."""
         if settings.metrics_token is not None:
-            require_bearer(request, settings.metrics_token, "metrics need a bearer token")
+            check_token(request, settings.metrics_token, "metrics need a bearer token")
         return PlainTextResponse(service.metrics.render(), media_type="text/plain; version=0.0.4")
 
     if settings.admin_token is not None:
@@ -634,7 +649,7 @@ def create_app(
         @app.post("/api/admin/reset", include_in_schema=False)
         def admin_reset(body: ResetRequest, request: Request) -> dict[str, Any]:
             """Clear one user's or one IP's usage, in Redis and in the local fallback."""
-            require_bearer(request, admin_token, "admin endpoints need a bearer token")
+            check_token(request, admin_token, "admin endpoints need a bearer token")
             scope = Scope(body.scope)
             try:
                 if scope is Scope.IP:
@@ -747,15 +762,16 @@ MIN_TOKEN_LENGTH = 32
 
 
 def warn_about_tokens(settings: Settings) -> None:
-    """Nothing limits wrong guesses at the admin or metrics token (those endpoints
-    aren't rate limited), so a short one like "admin123" can simply be guessed."""
+    """Wrong guesses at the admin or metrics token are only held to the per-IP limit,
+    and an attacker with many IPs gets many tries, so a short token like "admin123"
+    can still be guessed."""
     for name, token in (
         ("ADMIN_TOKEN", settings.admin_token),
         ("METRICS_TOKEN", settings.metrics_token),
     ):
         if token is not None and len(token) < MIN_TOKEN_LENGTH:
             log.warning(
-                "%s is only %d characters and nothing limits wrong guesses at it; use %d "
+                "%s is only %d characters, short enough to guess from enough IPs; use %d "
                 "or more random characters (openssl rand -hex 32)",
                 name,
                 len(token),

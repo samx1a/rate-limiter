@@ -20,7 +20,7 @@ thinking here is about that.
 | Racing many servers on one key | Every check is one atomic Lua script, so the limit holds across servers (tested with 8 processes). |
 | Injecting script or style into the demo page | The CSP allows exactly one script and one style block, by hash. Nothing inline, nothing from elsewhere. |
 | Forging log lines through `X-Request-ID` | Only short ids made of safe characters are echoed; anything else is replaced. |
-| Guessing `METRICS_TOKEN` / `ADMIN_TOKEN` | Compared in constant time, so timing gives nothing away. Wrong guesses aren't limited, so the app warns at startup if a token is under 32 characters. |
+| Guessing `METRICS_TOKEN` / `ADMIN_TOKEN` | Compared in constant time, so timing gives nothing away. Each wrong guess spends from the caller's IP limit, so one address gets `IP_LIMIT` tries; the app also warns at startup if a token is under 32 characters, since many addresses get many tries. |
 
 Things that are **not** protected, on purpose or because they're out of scope:
 
