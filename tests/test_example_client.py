@@ -86,3 +86,11 @@ def test_does_not_retry_a_request_that_can_never_fit() -> None:
     client = respond(too_big)
     assert get_with_retries(client, "http://x/", sleep=slept.append).status_code == 429
     assert slept == []
+
+
+def test_gives_up_early_rather_than_wait_past_the_budget() -> None:
+    naps: list[float] = []
+    c = respond(limited("25"), limited("25"), limited("25"), httpx.Response(200))
+    response = get_with_retries(c, "http://x/", max_wait=60, sleep=naps.append, rand=lambda: 0.0)
+    assert response.status_code == 429  # a third wait would make 75 s
+    assert naps == [25.0, 25.0]

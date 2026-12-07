@@ -82,23 +82,36 @@ def get_with_retries(
     *,
     headers: dict[str, str] | None = None,
     attempts: int = 5,
+    max_wait: float = 60.0,
     sleep: Callable[[float], None] = time.sleep,
     rand: Callable[[], float] = random.random,
 ) -> httpx.Response:
     """GET ``url``, waiting and retrying on 429/503 and network errors. Returns the
-    last response, or raises the last network error if every attempt failed."""
+    last response, or raises the last network error if every attempt failed.
+
+    Waits at most ``max_wait`` seconds in total. Five attempts with a 30 s
+    Retry-After each would otherwise hold the caller for two minutes; past the
+    budget it's better to give the 429 back and let the caller decide.
+    """
+    waited = 0.0
     for attempt in range(attempts):
         last = attempt == attempts - 1
         try:
             response = client.get(url, headers=headers)
         except httpx.TransportError:
-            if last:
+            delay = retry_delay(None, attempt, rand=rand)
+            if last or waited + delay > max_wait:
                 raise
-            sleep(retry_delay(None, attempt, rand=rand))
+            sleep(delay)
+            waited += delay
             continue
         if response.status_code not in RETRYABLE or last or never_fits(response):
             return response
-        sleep(retry_delay(response, attempt, rand=rand))
+        delay = retry_delay(response, attempt, rand=rand)
+        if waited + delay > max_wait:
+            return response
+        sleep(delay)
+        waited += delay
     raise AssertionError("unreachable")
 
 
