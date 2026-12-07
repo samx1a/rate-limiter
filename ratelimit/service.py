@@ -26,6 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+from ratelimit.algorithms.base import InMemoryLimiter
 from ratelimit.decision import BatchUnsupported, Decision, LimiterUnavailable, RateLimiter
 from ratelimit.metrics import Metrics
 
@@ -224,6 +225,13 @@ class RateLimitService:
             if policy.name not in self._down:
                 return
             self._down.discard(policy.name)
+        if isinstance(policy.fallback, InMemoryLimiter):
+            # Its keys only mattered during the outage. Nothing sweeps them now that
+            # it gets no more requests, so without this they'd sit in memory until
+            # the process restarts. (If Redis flaps, the next outage starts fresh;
+            # the breaker's cooldown keeps that from happening more than every few
+            # seconds.)
+            policy.fallback.clear()
         log.warning(
             "rate limit store for %r is back",
             policy.name,

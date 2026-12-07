@@ -244,3 +244,16 @@ def test_reset_clears_the_fallback_even_while_the_store_is_down() -> None:
         svc.reset(Scope.IP, "1.2.3.4")  # the store couldn't be reset, and it says so
     verdict = svc.check(who)
     assert [r.decision.remaining for r in verdict.results] == [1, 1]  # both fallbacks were
+
+
+def test_the_fallback_forgets_its_keys_once_the_store_is_back() -> None:
+    store = SwitchableLimiter()
+    fallback = TokenBucket(5, 1.0, FakeClock())
+    svc = RateLimitService([Policy("ip", Scope.IP, store, period=1, fallback=fallback)])
+    store.up = False
+    for n in range(3):
+        svc.check(Identity(ip=f"10.0.0.{n}"))
+    assert len(fallback) == 3
+    store.up = True
+    svc.check(Identity(ip="10.0.0.9"))
+    assert len(fallback) == 0  # nothing would ever sweep them otherwise

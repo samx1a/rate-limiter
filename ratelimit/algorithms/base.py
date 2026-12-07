@@ -74,6 +74,12 @@ class InMemoryLimiter(ABC, Generic[S]):
         with self._lock:
             self._state.pop(key, None)
 
+    def clear(self) -> None:
+        """Forget every key."""
+        with self._lock:
+            self._state.clear()
+            self._sweep_at = MIN_SWEEP_SIZE
+
     def sweep(self) -> int:
         """Drop every key whose state is the same as a missing key (bucket full again,
         window over, log empty) and return how many were dropped.
