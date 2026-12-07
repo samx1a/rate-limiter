@@ -25,7 +25,7 @@ surprise default. A test checks every variable the code reads is in this table a
 | `FAIL_OPEN` | `true` | with no local fallback, allow requests when Redis is unreachable |
 | `REDIS_TIMEOUT_MS` | `250` | per-command Redis timeout |
 | `REDIS_MAX_CONNECTIONS` | `10` | connection pool size per server process |
-| `REDIS_BATCH` | `true` | check both limits in one script (turn off on Redis Cluster) |
+| `REDIS_BATCH` | `true` | check both limits in one script; a sharded Redis can't, and the app turns it off by itself after the first refusal (`false` skips that try) |
 | `BREAKER_THRESHOLD` | `3` | failures in a row before the circuit breaker stops calling Redis |
 | `BREAKER_COOLDOWN_MS` | `5000` | how long it waits before letting one request try Redis again |
 | `RATE_LIMIT_PREFIX` | `rl` | prefix for Redis keys |
@@ -43,4 +43,5 @@ surprise default. A test checks every variable the code reads is in this table a
   (`x-real-ip` on Vercel), or every client shares one IP limit. The app warns on
   Vercel if it's missing.
 - **`IP_LIMIT` / `USER_LIMIT`**: written like `10/s`, `100/1m`, `5/30s`, `1000/1h`.
-- **`REDIS_BATCH=false`** on Redis Cluster, where one script can't reach both keys.
+- **`REDIS_BATCH=false`** on a sharded Redis, where one script can't reach both keys.
+  The app works that out by itself too, after one refused try.

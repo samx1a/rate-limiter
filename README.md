@@ -116,12 +116,15 @@ Some details:
 separate scripts, so two round trips to Redis, and a request blocked by the user limit
 had already spent from the IP limit. Now each algorithm's Lua is split into a
 `decide()` that only reads and a `commit()` that writes, and one script checks both
-keys and only commits if both have room. The catch is Redis Cluster: a script can only
-touch keys on one node, and an IP's key and a user's key usually won't be, so
-`REDIS_BATCH=false` goes back to one script per limit.
+keys and only commits if both have room. The catch is a sharded Redis: a script can
+only touch keys in one slot, and an IP's key and a user's key usually won't be. The
+app notices the first time Redis refuses and goes back to one script per limit by
+itself; `REDIS_BATCH=false` skips that first try.
 
 **If Redis goes down:** each server switches to limiting from its own memory until
-Redis is back. That isn't perfect, since with 4 servers a client could get up to 4x the
+Redis is back. "Down" includes a Redis that answers but refuses to write, like one
+that's out of memory or a read-only replica after a failover; tests make a real Redis
+do both. That isn't perfect, since with 4 servers a client could get up to 4x the
 limit, but it's a lot better than no limit at all. If you turn that off
 (`LOCAL_FALLBACK=false`), the service fails open: it logs the problem and lets requests
 through. A rate limiter taking the whole site down seemed worse than briefly not
@@ -142,13 +145,16 @@ requests at once, because not every request costs the server the same. Here's a 
 HTTP/2 429
 content-type: application/problem+json
 ratelimit-limit: 10
+ratelimit-policy: 60;w=60;name="ip", 10;w=10;name="user"
 ratelimit-remaining: 0
 ratelimit-reset: 10
-ratelimit-policy: 60;w=60;name="ip", 10;w=10;name="user"
 retry-after: 1
 
-{"type":"/problems/rate-limited","title":"Too Many Requests","status":429,"detail":"Too many requests. Slow down and retry later.","error":"rate_limited","policy":"user","retry_after":1}
+{"type":"/problems/rate-limited","title":"Too Many Requests","status":429,"detail":"Too many requests. Slow down and retry later.","error":"rate_limited","policy":"user","retry_after":1,"request_id":"552c311b7b9446cbb0dce693debd7c35"}
 ```
+
+The `type` is a page saying what the error means and what to do, and `request_id` is
+the same id as the `X-Request-ID` header and the server's log lines for that request.
 
 The `RateLimit-*` headers (IETF draft) describe whichever limit you're closest to, and
 every response has them, so a client can slow down before it's blocked. Errors use the
