@@ -55,3 +55,26 @@ def test_an_out_of_memory_redis_is_an_outage_not_a_crash(
     # Anything else (a ResponseError) would have been raised out of here: a 500.
     # Allowed is fine too: Redis 6 only checks memory before a script's first write,
     # and the sliding log's first write (pruning) frees memory rather than using it.
+
+
+@pytest.fixture
+def read_only(disposable_redis: redis.Redis) -> Iterator[None]:
+    """A replica of a primary that doesn't exist (nothing listens on port 1): what a
+    client still pointed at the old node sees after a failover. Reads work, writes
+    get READONLY."""
+    disposable_redis.replicaof("127.0.0.1", 1)
+    try:
+        yield
+    finally:
+        disposable_redis.replicaof("NO", "ONE")
+
+
+@pytest.mark.parametrize("algorithm", REDIS_ALGORITHMS)
+def test_a_read_only_replica_is_an_outage_not_a_crash(
+    algorithm: Algorithm, prefix: str, read_only: None
+) -> None:
+    limiter = build_redis_limiter(
+        algorithm, LimitSpec(5, 10), redis.Redis.from_url(REDIS_URL), prefix=prefix
+    )
+    with pytest.raises(LimiterUnavailable):  # every script writes, so all must refuse
+        limiter.hit("k")
