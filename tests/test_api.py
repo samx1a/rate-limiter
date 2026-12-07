@@ -1,5 +1,7 @@
 import ipaddress
 import logging
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -508,3 +510,19 @@ def test_error_bodies_carry_the_request_id() -> None:
     assert limited.json()["request_id"] == limited.headers["X-Request-ID"] == "abc-1"
     missing = c.get("/api/nope")
     assert missing.json()["request_id"] == missing.headers["X-Request-ID"]
+
+
+def test_every_problem_type_leads_to_an_explanation() -> None:
+    """Every error the code can produce has a page at its type URI."""
+    source = "\n".join(
+        p.read_text() for p in (Path(__file__).parent.parent / "webapp").glob("*.py")
+    )
+    produced = set(re.findall(r'Problem\(\s*\d+,\s*"([a-z_]+)"', source))
+    produced |= {"not_found", "method_not_allowed"}  # from Starlette's own errors
+    assert {"rate_limited", "cost_exceeds_limit", "internal_error"} <= produced
+    c = client()
+    for error in sorted(produced):
+        page = c.get("/problems/" + error.replace("_", "-"))
+        assert page.status_code == 200, error
+        assert page.headers["Content-Type"].startswith("text/html")
+    assert c.get("/problems/made-up").status_code == 404

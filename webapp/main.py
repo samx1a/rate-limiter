@@ -42,7 +42,7 @@ from webapp.identity import (
     parse_user,
     user_from_headers,
 )
-from webapp.problems import Problem, openapi_example, problem_response
+from webapp.problems import Problem, explanation_page, openapi_example, problem_response
 from webapp.problems import install as install_problems
 from webapp.settings import Backend, Settings
 from webapp.simulate import Scenario, simulate
@@ -544,6 +544,14 @@ def create_app(
         # for shared caches (Vercel's edge, which clears its cache on every deploy).
         response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
         return simulate(scenario)
+
+    @app.get("/problems/{slug}", response_class=HTMLResponse, include_in_schema=False)
+    def problem_type(slug: str) -> HTMLResponse:
+        """Where an error's "type" leads: what it means and what to do."""
+        page = explanation_page(slug)
+        if page is None:
+            raise Problem(404, "not_found", f"no problem type {slug!r}")
+        return HTMLResponse(page, headers={"Cache-Control": "public, max-age=3600"})
 
     @app.get("/api/health", tags=["operations"], response_model=schemas.Health)
     def health() -> dict[str, bool]:

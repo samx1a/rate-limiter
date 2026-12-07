@@ -42,7 +42,8 @@ apps on those origins (browsers hide them otherwise).
 
 ## Errors
 
-Errors are RFC 9457 Problem Details (`application/problem+json`). `error` is the same
+Errors are RFC 9457 Problem Details (`application/problem+json`). Each `type`, like
+`/problems/rate-limited`, is a page saying what the error means and what to do. `error` is the same
 as `type`, as a plain code. Every one has a `request_id`, the same as the `X-Request-ID`
 header and the id on that request's log lines; quote it when reporting a problem.
 

@@ -17,6 +17,7 @@ kept because it's easier to switch on. Extra fields carry the specifics.
 
 from __future__ import annotations
 
+import html
 from http import HTTPStatus
 from typing import Any
 
@@ -62,6 +63,64 @@ class Problem(Exception):
         if rid is not None:
             body.setdefault("request_id", rid)
         return body
+
+
+# What each problem "type" means and what to do about it. RFC 9457 says a type URI
+# should lead to human-readable documentation, so /problems/<type> serves these.
+EXPLANATIONS = {
+    "rate_limited": (
+        "You went over a rate limit.",
+        "Wait the number of seconds in Retry-After (or retry_after in the body), then try "
+        "again. Retrying sooner just gets another 429.",
+    ),
+    "cost_exceeds_limit": (
+        "This request costs more than the whole limit allows at once.",
+        "It can never succeed, however long you wait, so don't retry it.",
+    ),
+    "invalid_user_id": (
+        "X-User-Id isn't 1-64 letters, digits, '_', '.', '@' or '-'.",
+        "Fix the header or leave it out. The request still counted against your IP limit.",
+    ),
+    "limiter_unavailable": (
+        "The rate limit store is down, and this server is set to refuse requests then.",
+        "Retry after the number of seconds in Retry-After.",
+    ),
+    "unauthorized": (
+        "This endpoint needs a bearer token, and it was missing or wrong.",
+        "Send Authorization: Bearer <token>.",
+    ),
+    "invalid_request": (
+        "A query parameter or body field is wrong.",
+        "The errors list in the body says which one and why.",
+    ),
+    "invalid_subject": (
+        "An admin reset named an IP or user that can't be a key.",
+        "Use an IP address, the /64 shown in limited_as, or a valid user id.",
+    ),
+    "not_found": ("There's no endpoint at this path.", "See /docs for the endpoints."),
+    "method_not_allowed": (
+        "This endpoint doesn't take that HTTP method.",
+        "The Allow header lists the methods it does take.",
+    ),
+    "internal_error": (
+        "A bug on the server.",
+        "Retry later, and quote the request_id if you report it.",
+    ),
+}
+
+
+def explanation_page(slug: str) -> str | None:
+    """The HTML page for ``/problems/<slug>``, or None if there's no such type."""
+    found = EXPLANATIONS.get(slug.replace("-", "_"))
+    if found is None:
+        return None
+    what, todo = (html.escape(text) for text in found)
+    name = html.escape(slug)
+    return (
+        f"<!doctype html><meta charset=utf-8><title>{name}</title>"
+        f"<h1>{name}</h1><p>{what}</p><p>{todo}</p>"
+        '<p><a href="/docs">API docs</a></p>'
+    )
 
 
 def problem_response(problem: Problem) -> JSONResponse:
