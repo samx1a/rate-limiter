@@ -11,6 +11,7 @@ different clocks still agree. Tests can pass ``now_ms`` to control time.
 from __future__ import annotations
 
 import math
+import re
 import uuid
 from collections.abc import Callable, Sequence
 from importlib import resources
@@ -73,7 +74,13 @@ def is_unavailable(exc: BaseException) -> bool:
         | TryAgainError,
     ):
         return True
-    return isinstance(exc, redis.ResponseError) and str(exc).startswith("BUSY")
+    # BUSY never gets its own class. And Redis 6 wraps an error from inside a script
+    # as "Error running script (...): @user_script: 67: -OOM command not allowed...",
+    # so the code is only in the message (Redis 7 sends it as the reply's code).
+    return isinstance(exc, redis.ResponseError) and _REFUSAL.search(str(exc)) is not None
+
+
+_REFUSAL = re.compile(r"(?:^|: -)(?:OOM|READONLY|CLUSTERDOWN|MASTERDOWN|TRYAGAIN|BUSY) ")
 
 
 def _ms_to_s(value: Any) -> float:
