@@ -8,8 +8,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = (ROOT / "webapp" / "settings.py").read_text()
-# read("NAME", ...) and env.get("NAME") / env["NAME"] in Settings.from_env
-VARIABLES = sorted(set(re.findall(r'(?:read\(|env\.get\(|env\[)\s*"([A-Z][A-Z0-9_]+)"', SOURCE)))
+# read("NAME", ...), _secret(env, "NAME") and env.get("NAME") / env["NAME"] in from_env
+VARIABLES = sorted(
+    set(re.findall(r'(?:read\(|_secret\(env,|env\.get\(|env\[)\s*"([A-Z][A-Z0-9_]+)"', SOURCE))
+)
 
 
 def test_found_the_settings() -> None:

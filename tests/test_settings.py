@@ -174,3 +174,22 @@ def test_commit_comes_from_git_commit_or_vercel() -> None:
     assert Settings.from_env({"VERCEL_GIT_COMMIT_SHA": "abc"}).commit == "abc"
     both = {"VERCEL_GIT_COMMIT_SHA": "abc", "GIT_COMMIT": "def"}
     assert Settings.from_env(both).commit == "def"  # set by hand wins
+
+
+def test_pasted_secrets_are_trimmed() -> None:
+    s = Settings.from_env(
+        {
+            "REDIS_URL": "rediss://default:pw@h:6380\n",
+            "ADMIN_TOKEN": " t0k3n\n",
+            "METRICS_TOKEN": "\n",
+        }
+    )
+    assert s.redis_url == "rediss://default:pw@h:6380"
+    assert s.admin_token == "t0k3n"
+    assert s.metrics_token is None  # only whitespace: not set
+
+
+def test_a_secret_with_a_break_in_the_middle_is_refused_without_echoing_it() -> None:
+    with pytest.raises(ConfigError, match="ADMIN_TOKEN: has a space") as info:
+        Settings.from_env({"ADMIN_TOKEN": "first-half\nsecond-half"})
+    assert "half" not in str(info.value)

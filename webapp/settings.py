@@ -162,7 +162,7 @@ class Settings:
             except ValueError as exc:
                 raise ConfigError(f"{name}={env[name]!r}: {exc}") from None
 
-        redis_url = env.get("REDIS_URL") or None
+        redis_url = _secret(env, "REDIS_URL")
         if redis_url is not None and urlsplit(redis_url).scheme not in REDIS_SCHEMES:
             # Not through read(): its message repeats the value, and this one usually
             # has a password in it.
@@ -196,8 +196,8 @@ class Settings:
                 cors_origins=read("CORS_ORIGINS", _origins, defaults.cors_origins),
                 local_fallback=read("LOCAL_FALLBACK", _flag, defaults.local_fallback),
                 memory_max_keys=read("MEMORY_MAX_KEYS", _positive_int, defaults.memory_max_keys),
-                metrics_token=env.get("METRICS_TOKEN") or None,
-                admin_token=env.get("ADMIN_TOKEN") or None,
+                metrics_token=_secret(env, "METRICS_TOKEN"),
+                admin_token=_secret(env, "ADMIN_TOKEN"),
                 fail_open=read("FAIL_OPEN", _flag, defaults.fail_open),
                 log_format=read("LOG_FORMAT", _one_of(LOG_FORMATS, str.lower), defaults.log_format),
                 ratelimit_headers=read(
@@ -212,6 +212,16 @@ class Settings:
             raise
         except ValueError as exc:  # cross-field checks in __post_init__
             raise ConfigError(str(exc)) from None
+
+
+def _secret(env: Mapping[str, str], name: str) -> str | None:
+    """A password-like value, trimmed. Dashboards make it easy to paste one with a
+    trailing newline, and then a token never matches or Redis says the password is
+    wrong, with nothing pointing at the newline. Errors never repeat the value."""
+    value = env.get(name, "").strip()
+    if any(char.isspace() for char in value):
+        raise ConfigError(f"{name}: has a space or line break in the middle")
+    return value or None
 
 
 def _choice(enum: type[E]) -> Callable[[str], E]:
