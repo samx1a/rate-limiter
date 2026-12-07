@@ -22,6 +22,12 @@ Fixed:
 - `/api/ready` is a 503, not a 500, for any Redis error (a bad ACL, say).
 - Failed limit checks are recorded in the latency histogram.
 - Allowlisted responses are `Cache-Control: no-store` too.
+- Redis 6 wraps errors from inside a script ("Error running script ... -OOM"), so an
+  out-of-memory or read-only Redis 6 still caused 500s. Tests now make a real Redis
+  run out of memory and become a read-only replica.
+- The fallback's keys are freed when Redis comes back (nothing swept them after).
+- Admin reset's 503 waits for the breaker's cooldown, like the limited endpoints.
+- A bug is a 500 problem document with the request id, logged with that same id.
 
 New:
 
@@ -30,6 +36,12 @@ New:
 - Limits can spell out their units: `100/5 minutes`.
 - 404, 405 and 422 are problem documents like every other error.
 - `/docs` has an `X-User-Id` field and lists the 400 and the metrics 401.
+- Every error body has `request_id`, and each error `type` is a page explaining it.
+- `/api/info` says which commit is running; `ratelimit_build_info` and
+  `ratelimit_batching` metrics.
+- A startup log line with how the instance is set up (Redis password masked).
+- The demo page shows failed requests and each limit's own algorithm.
+- Example client: reads a Retry-After date, and caps its total wait.
 
 Config checks at startup:
 
@@ -37,6 +49,8 @@ Config checks at startup:
   `rediss://` or `unix://` (the error doesn't repeat the URL or its password).
 - A warning when different IP and user algorithms quietly turn batching off.
 - Admin reset refuses a subject that could never match a key.
+- Pasted secrets are trimmed; a break in the middle is an error.
+- Warnings for an allowlist of 0.0.0.0/0 or ::/0, and for short admin or metrics tokens.
 
 Testing and tooling:
 
@@ -49,6 +63,10 @@ Testing and tooling:
   `/api/info`.
 - `make test-redis` starts the test Redis if needed; the load test refuses
   arguments that can't produce a result.
+- The smoke test waits for the pushed commit to be live instead of sleeping 90 s.
+- CI no longer cancels runs on main; releases only go out for commits CI passed.
+- Load test results record the server's version, commit and limits.
+- A test that the README's file tree matches the repo.
 
 ## 0.3.0 (2026-12-05)
 
