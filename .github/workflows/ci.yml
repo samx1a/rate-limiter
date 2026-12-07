@@ -16,9 +16,13 @@ on:
 permissions:
   contents: read
 
+# On a PR a newer push makes the old run pointless, so cancel it. On main every
+# commit should get its own result: when a run was cancelled, a commit that broke
+# something could hide behind the next one's green. So on main the group is per
+# commit (a shared group would still drop a queued run when a third push arrives).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
