@@ -53,6 +53,7 @@ def test_blocked_response_is_429_with_retry_after_and_json_body() -> None:
         "error": "rate_limited",
         "policy": "user",
         "retry_after": 15,
+        "request_id": blocked.headers["X-Request-ID"],
     }
 
 

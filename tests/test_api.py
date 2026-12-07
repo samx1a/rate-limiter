@@ -498,3 +498,13 @@ def test_a_bug_is_a_500_problem_document_with_the_request_id(
     (record,) = caplog.records
     assert record.request_id == "bug-123"  # type: ignore[attr-defined]  # same id in the log
     assert record.exc_info is not None  # with the traceback
+
+
+def test_error_bodies_carry_the_request_id() -> None:
+    c = client(user_limit=1)
+    get(c)
+    limited = c.get("/api/hello", headers={"x-user-id": "alice", "x-request-id": "abc-1"})
+    assert limited.status_code == 429
+    assert limited.json()["request_id"] == limited.headers["X-Request-ID"] == "abc-1"
+    missing = c.get("/api/nope")
+    assert missing.json()["request_id"] == missing.headers["X-Request-ID"]

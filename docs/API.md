@@ -43,7 +43,8 @@ apps on those origins (browsers hide them otherwise).
 ## Errors
 
 Errors are RFC 9457 Problem Details (`application/problem+json`). `error` is the same
-as `type`, as a plain code.
+as `type`, as a plain code. Every one has a `request_id`, the same as the `X-Request-ID`
+header and the id on that request's log lines; quote it when reporting a problem.
 
 | Status | `error` | When |
 |--------|---------|------|

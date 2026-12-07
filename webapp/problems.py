@@ -25,6 +25,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from webapp.logs import request_id
+
 MEDIA_TYPE = "application/problem+json"
 
 
@@ -46,7 +48,7 @@ class Problem(Exception):
         self.extra = extra
 
     def body(self) -> dict[str, Any]:
-        return {
+        body = {
             "type": "/problems/" + self.error.replace("_", "-"),
             "title": HTTPStatus(self.status).phrase,
             "status": self.status,
@@ -54,6 +56,12 @@ class Problem(Exception):
             "error": self.error,
             **self.extra,
         }
+        # The same id as the X-Request-ID header and this request's log lines. People
+        # paste error bodies into bug reports far more often than headers.
+        rid = request_id.get()
+        if rid is not None:
+            body.setdefault("request_id", rid)
+        return body
 
 
 def problem_response(problem: Problem) -> JSONResponse:
@@ -87,4 +95,6 @@ def install(app: FastAPI) -> None:
 
 def openapi_example(problem: Problem) -> dict[str, Any]:
     """For ``responses=`` in route decorators, so /docs shows the real shape."""
-    return {MEDIA_TYPE: {"example": problem.body()}}
+    body = problem.body()
+    body.setdefault("request_id", "5b0d3c1e9a2f4e7c8d6b1a0f3e2d4c5b")  # set per request
+    return {MEDIA_TYPE: {"example": body}}
