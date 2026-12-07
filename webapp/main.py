@@ -420,6 +420,13 @@ def create_app(
             headers = response_headers(verdict, service.policies, settings.ratelimit_headers)
             raise too_many_requests("ip", int(headers.get("Retry-After", "0")) or None, headers)
 
+    def store_retry_after() -> int:
+        """Retry-After for a 503. While the breaker is open nothing will change until
+        its cooldown ends, so say exactly that instead of inviting a retry every
+        second."""
+        wait = breaker.retry_after() if breaker is not None else 0.0
+        return max(1, whole_seconds(wait))
+
     # A plain (sync) dependency: FastAPI runs it in a worker thread, so a slow
     # limiter store never blocks the event loop.
     def rate_limited(weight: int = 1) -> Callable[..., Verdict]:
@@ -442,10 +449,7 @@ def create_app(
                 # Record it too: a check that timed out is exactly the slow one the
                 # histogram is there to show.
                 service.metrics.observe_latency((time.perf_counter() - started) * 1000)
-                # While the breaker is open nothing will change until its cooldown
-                # ends, so say exactly that instead of inviting a retry every second.
-                wait = breaker.retry_after() if breaker is not None else 0.0
-                raise limiter_unavailable(max(1, whole_seconds(wait))) from exc
+                raise limiter_unavailable(store_retry_after()) from exc
             headers = response_headers(verdict, service.policies, settings.ratelimit_headers)
             # How long the limit check took, visible in browser dev tools. This is how the
             # Redis round trip was measured in production (see docs/LOAD_TEST.md).
@@ -604,7 +608,7 @@ def create_app(
             try:
                 reset = service.reset(scope, subject)
             except LimiterUnavailable as exc:
-                raise limiter_unavailable(1) from exc
+                raise limiter_unavailable(store_retry_after()) from exc
             log.info(
                 "reset %s %s", scope, subject, extra={"event": "admin_reset", "policies": reset}
             )

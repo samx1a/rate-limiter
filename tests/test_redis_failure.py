@@ -302,3 +302,22 @@ def test_a_store_that_cannot_batch_turns_batching_off_once(
     warnings = [r for r in caplog.records if r.name == "ratelimit.service"]
     assert [r.event for r in warnings] == ["batching_off"]  # type: ignore[attr-defined]
     assert c.get("/api/info").json()["redis_batch"] is False
+
+
+def test_admin_reset_503_also_waits_for_the_breaker() -> None:
+    dead = Settings(
+        backend=Backend.REDIS,
+        redis_url=DEAD_REDIS,
+        admin_token="adm1n",
+        breaker_threshold=1,
+        breaker_cooldown=7.0,
+    )
+    c = TestClient(create_app(dead))
+    c.get("/api/hello")  # trips the breaker (and falls back)
+    response = c.post(
+        "/api/admin/reset",
+        json={"scope": "user", "subject": "alice"},
+        headers={"authorization": "Bearer adm1n"},
+    )
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] in {"6", "7"}  # not "1"
