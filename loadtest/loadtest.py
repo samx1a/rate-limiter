@@ -41,6 +41,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import httpx2 as httpx
 
@@ -73,6 +74,9 @@ class Result:
     over_admitted: bool | None = None
     started_at: str = ""
     machine: str = ""
+    # The server's /api/info: version, commit, backend, limits. A saved result is only
+    # useful if you can tell what it was measured against.
+    server: dict[str, object] | None = None
 
 
 def max_admissible(algorithm: Algorithm, spec: LimitSpec, seconds: float) -> int:
@@ -148,6 +152,17 @@ def percentile(sorted_values: list[float], p: float) -> float:
     return sorted_values[max(0, index)]
 
 
+async def server_info(client: httpx.AsyncClient, url: str) -> dict[str, object] | None:
+    """The target's /api/info, or None if it doesn't have one (another server)."""
+    parts = urlsplit(url)
+    try:
+        response = await client.get(f"{parts.scheme}://{parts.netloc}/api/info")
+        info = response.json() if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
 async def run(args: argparse.Namespace) -> Result:
     statuses: Counter[str] = Counter()
     transport: Counter[str] = Counter()
@@ -162,6 +177,7 @@ async def run(args: argparse.Namespace) -> Result:
     timeout = httpx.Timeout(args.timeout)
 
     async with httpx.AsyncClient(limits=limits, timeout=timeout, http2=False) as client:
+        info = await server_info(client, args.url)
         started = time.perf_counter()
         deadline = started + args.duration
 
@@ -241,6 +257,7 @@ async def run(args: argparse.Namespace) -> Result:
         admitted=statuses.get("200", 0),
         started_at=datetime.now(UTC).isoformat(timespec="seconds"),
         machine=f"{platform.system()} {platform.machine()}, Python {platform.python_version()}",
+        server=info,
     )
     if args.limit:
         per_key = max_admissible(Algorithm(args.algorithm), parse_limit(args.limit), elapsed)

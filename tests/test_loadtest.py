@@ -79,6 +79,8 @@ def test_open_loop_sends_on_schedule_and_never_over_admits() -> None:
     assert result["errors"] == 0
     assert result["admitted"] == 10  # 5 per user, 2 users, nothing refills in 1s
     assert result["over_admitted"] is False
+    server = result["server"]
+    assert isinstance(server, dict) and server["limits"] == {"ip": "10000/1s", "user": "5/10s"}
     check = result["limit_check_ms"]
     assert isinstance(check, dict) and 0 < check["p50"] < 50  # read from Server-Timing
 
