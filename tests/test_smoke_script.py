@@ -62,3 +62,20 @@ def test_smoke_reads_the_user_limit_from_the_server() -> None:
 )
 def test_read_limit(text: str, limit: tuple[int, float]) -> None:
     assert smoke.read_limit(text) == limit
+
+
+def test_wait_for_commit_returns_once_the_site_runs_it() -> None:
+    naps: list[float] = []
+    with serve(Settings(commit="abc123")) as url:
+        assert smoke.wait_for_commit(url, "abc123", sleep=naps.append)
+        assert naps == []  # already live: no waiting
+        assert not smoke.wait_for_commit(url, "def456", timeout=0, sleep=naps.append)
+        assert naps == []  # timed out without sleeping past the deadline
+
+
+def test_cli_fails_if_the_commit_never_goes_live(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(smoke, "wait_for_commit", lambda *args, **kwargs: False)
+    assert smoke.cli(["http://127.0.0.1:9", "--wait-for-commit", "def4567890"]) == 1
+    assert "def4567 never went live" in capsys.readouterr().out

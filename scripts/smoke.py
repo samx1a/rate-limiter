@@ -2,6 +2,7 @@
 
     python scripts/smoke.py                          # the live site
     python scripts/smoke.py http://127.0.0.1:8000    # or anywhere else
+    python scripts/smoke.py --wait-for-commit SHA    # once that commit is live
 
 Standard library only, so it runs anywhere with no install. Exits non-zero and says
 what broke. Sends twice the user limit plus a few more requests (about 25 with
@@ -10,6 +11,7 @@ the default limits), well inside the per-IP limit.
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import sys
@@ -17,6 +19,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -114,9 +117,41 @@ def main(base: str, backend: str = "redis") -> list[str]:
     return problems
 
 
-if __name__ == "__main__":
-    url = (sys.argv[1] if len(sys.argv) > 1 else DEFAULT_URL).rstrip("/")
+def wait_for_commit(
+    base: str,
+    commit: str,
+    timeout: float = 600,
+    every: float = 10,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Wait until the site says it's running ``commit`` (from /api/info). After a push,
+    the old build keeps serving until the new one is up; testing before then would
+    test the old code and pass or fail for the wrong reason."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            status, _, body = get(base, "/api/info")
+            if status == 200 and json.loads(body).get("commit") == commit:
+                return True
+        except (Unreachable, ValueError):
+            pass  # mid-deploy; keep waiting
+        if time.monotonic() >= deadline:
+            return False
+        sleep(every)
+
+
+def cli(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("url", nargs="?", default=DEFAULT_URL)
+    parser.add_argument(
+        "--wait-for-commit", metavar="SHA", help="first wait until the site runs this commit"
+    )
+    args = parser.parse_args(argv)
+    url = args.url.rstrip("/")
     started = time.monotonic()
+    if args.wait_for_commit and not wait_for_commit(url, args.wait_for_commit):
+        print(f"{url}: FAILED: {args.wait_for_commit[:7]} never went live (10 minutes)")
+        return 1
     try:
         failed = main(url)
     except Unreachable as error:
@@ -125,4 +160,8 @@ if __name__ == "__main__":
         f"\n{url}: {'FAILED: ' + '; '.join(failed) if failed else 'all good'} "
         f"({time.monotonic() - started:.1f}s)"
     )
-    sys.exit(1 if failed else 0)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(cli(sys.argv[1:]))
