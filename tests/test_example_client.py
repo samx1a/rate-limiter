@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import httpx2 as httpx
 import pytest
 
@@ -33,8 +35,16 @@ def test_backs_off_exponentially_with_full_jitter_without_a_header() -> None:
 
 
 def test_unparseable_retry_after_falls_back_to_backoff() -> None:
+    junk = httpx.Response(429, headers={"Retry-After": "soon"})
+    assert retry_delay(junk, 1, rand=lambda: 1.0) == 1.0
+
+
+def test_retry_after_can_be_a_date() -> None:
     date = httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"})
-    assert retry_delay(date, 1, rand=lambda: 1.0) == 1.0
+    ten_seconds_before = datetime(2026, 10, 21, 7, 27, 50, tzinfo=UTC).timestamp()
+    assert retry_delay(date, 1, rand=lambda: 0.0, now=lambda: ten_seconds_before) == 10.0
+    past = ten_seconds_before + 60
+    assert retry_delay(date, 1, rand=lambda: 0.0, now=lambda: past) == 0.0  # already passed
 
 
 def test_retries_a_429_after_waiting_then_succeeds() -> None:

@@ -19,6 +19,7 @@ import argparse
 import random
 import time
 from collections.abc import Callable
+from email.utils import parsedate_to_datetime
 
 import httpx2 as httpx
 
@@ -33,6 +34,7 @@ def retry_delay(
     cap: float = 30.0,
     jitter: float = 0.1,
     rand: Callable[[], float] = random.random,
+    now: Callable[[], float] = time.time,
 ) -> float:
     """Seconds to wait before attempt number ``attempt + 1``.
 
@@ -40,21 +42,28 @@ def retry_delay(
     never less, since retrying early just gets another 429. Without one: full jitter
     on an exponential backoff, ``random(0, min(cap, base * 2**attempt))``.
     """
-    wait = _seconds(response.headers.get("retry-after")) if response is not None else None
+    wait = _seconds(response.headers.get("retry-after"), now()) if response is not None else None
     if wait is not None:
         return min(cap, wait * (1 + jitter * rand()))
     return rand() * min(cap, base * 2.0**attempt)
 
 
-def _seconds(header: str | None) -> float | None:
-    """Retry-After as seconds, or None if missing or an HTTP-date (this server never
-    sends dates, so a date falls back to backoff rather than parsing it)."""
+def _seconds(header: str | None, now: float) -> float | None:
+    """Retry-After as seconds from ``now`` (a Unix time), or None if missing or
+    unreadable. HTTP allows a number of seconds or a date. This server only sends
+    seconds, but a client copied from here will meet servers that send dates, and
+    treating a date as "no header" would retry far too early."""
     if header is None:
         return None
     try:
         return max(0.0, float(header))
     except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(header)
+    except (TypeError, ValueError):
         return None
+    return max(0.0, when.timestamp() - now)
 
 
 def never_fits(response: httpx.Response) -> bool:
