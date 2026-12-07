@@ -143,10 +143,14 @@
 
   fetch("/api/info").then((r) => r.json()).then((info) => {
     const badges = $("badges"); badges.textContent = "";
-    const badgeTexts = [
-      "backend: " + info.backend, "algorithm: " + info.algorithm,
-      "per user: " + info.limits.user, "per IP: " + info.limits.ip,
-    ];
+    // IP_ALGORITHM / USER_ALGORITHM can differ from the default; show what each limit uses.
+    const algos = info.algorithms || { ip: info.algorithm, user: info.algorithm };
+    const badgeTexts = algos.ip === algos.user
+      ? ["backend: " + info.backend, "algorithm: " + algos.user,
+         "per user: " + info.limits.user, "per IP: " + info.limits.ip]
+      : ["backend: " + info.backend,
+         "per user: " + info.limits.user + " (" + algos.user + ")",
+         "per IP: " + info.limits.ip + " (" + algos.ip + ")"];
     if (info.backend === "redis") {
       if (info.redis_batch) badgeTexts.push("both limits in one Redis call");
       badgeTexts.push("if Redis is down: " + (info.local_fallback ? "limits from memory"
