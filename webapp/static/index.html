@@ -168,7 +168,15 @@
     const started = performance.now();
     let res;
     try { res = await fetch(path, { headers: { "X-User-Id": user }, cache: "no-store" }); }
-    catch { return; }
+    catch {
+      // Offline, or the request never got an answer. Say so instead of doing nothing.
+      state.n += 1;
+      const tr = document.createElement("tr");
+      tr.append(cell(String(state.n)), cell("failed", "code no"), cell("–"), cell("–"), cell("–"),
+        cell(Math.round(performance.now() - started) + " ms"), cell("–"));
+      $("log").prepend(tr);
+      return;
+    }
     const ms = Math.round(performance.now() - started);
     if (res.ok) {
       // Headers only describe the closest limit; the body lists every limit checked.
@@ -202,6 +210,7 @@
     $("log").prepend(tr);
   }
 
+  const BOTH_HINT = $("both").textContent;
   const buttons = [$("one"), $("burst"), $("report")];
   async function run(count, path) {
     buttons.forEach((b) => (b.disabled = true));
@@ -213,6 +222,7 @@
   $("report").addEventListener("click", () => run(1, "/api/report"));
   $("clear").addEventListener("click", () => {
     $("log").textContent = ""; state.n = state.ok = state.blocked = 0; $("counts").textContent = "0 / 0";
+    $("both").textContent = BOTH_HINT;
   });
 
   // ---- algorithm comparison -------------------------------------------------
