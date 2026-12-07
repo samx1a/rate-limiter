@@ -35,6 +35,7 @@ HELP = {
     "ratelimit_memory_keys": "Keys held by in-memory limiters (on Redis: the fallbacks).",
     "ratelimit_memory_evictions_total": "Active keys dropped to stay under MEMORY_MAX_KEYS.",
     "ratelimit_check_duration_ms": "How long limit checks took, in milliseconds.",
+    "ratelimit_batching": "1 while both limits are checked in one Redis call, else 0.",
 }
 
 

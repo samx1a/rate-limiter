@@ -295,6 +295,7 @@ def test_a_store_that_cannot_batch_turns_batching_off_once(
     app = create_app(on_redis, build_service(on_redis, client))  # type: ignore[arg-type]
     c = TestClient(app)
     assert c.get("/api/info").json()["redis_batch"] is True
+    assert "ratelimit_batching 1" in c.get("/api/metrics").text
     with caplog.at_level(logging.WARNING, logger="ratelimit.service"):
         codes = [c.get("/api/hello", headers={"x-user-id": "alice"}).status_code for _ in range(5)]
     assert codes == [200] * 5  # not a 500 each
@@ -302,6 +303,7 @@ def test_a_store_that_cannot_batch_turns_batching_off_once(
     warnings = [r for r in caplog.records if r.name == "ratelimit.service"]
     assert [r.event for r in warnings] == ["batching_off"]  # type: ignore[attr-defined]
     assert c.get("/api/info").json()["redis_batch"] is False
+    assert "ratelimit_batching 0" in c.get("/api/metrics").text
 
 
 def test_admin_reset_503_also_waits_for_the_breaker() -> None:

@@ -338,6 +338,11 @@ def create_app(
         "ratelimit_memory_evictions_total", lambda: sum(lim.evictions for lim in in_memory)
     )
 
+    # 1 while both limits are checked in one Redis call. It drops to 0 by itself if
+    # the store turns out not to support that (a sharded Redis), so it's worth seeing.
+    svc = service
+    service.metrics.gauge("ratelimit_batching", lambda: svc.batching)
+
     warn_about_unreachable_weights(service, {"/api/report": EXPENSIVE_WEIGHT})
 
     @asynccontextmanager
