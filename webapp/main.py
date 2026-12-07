@@ -649,6 +649,7 @@ def create_app(
     def info() -> dict[str, Any]:
         return {
             "version": __version__,
+            "commit": settings.commit,
             "backend": str(settings.backend),
             "algorithm": str(settings.algorithm),
             "limits": {"ip": str(settings.ip_limit), "user": str(settings.user_limit)},

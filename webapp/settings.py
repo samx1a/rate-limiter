@@ -95,6 +95,10 @@ class Settings:
     # "draft" (the newer structured RateLimit + RateLimit-Policy) or "both".
     ratelimit_headers: str = "legacy"
     log_level: str = "INFO"
+    # The commit this build came from, shown in /api/info so you can tell which
+    # build is live. Vercel sets VERCEL_GIT_COMMIT_SHA itself; elsewhere pass
+    # GIT_COMMIT (the Dockerfile takes it as a build argument).
+    commit: str | None = None
 
     def __post_init__(self) -> None:
         if self.backend is Backend.REDIS and not self.redis_url:
@@ -202,6 +206,7 @@ class Settings:
                     defaults.ratelimit_headers,
                 ),
                 log_level=read("LOG_LEVEL", _one_of(LOG_LEVELS, str.upper), defaults.log_level),
+                commit=env.get("GIT_COMMIT") or env.get("VERCEL_GIT_COMMIT_SHA") or None,
             )
         except ConfigError:
             raise

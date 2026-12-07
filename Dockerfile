@@ -16,7 +16,9 @@ WORKDIR /app
 RUN useradd --create-home --uid 10001 app
 COPY --from=build --chown=app /app /app
 USER app
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+# docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) .  -> shown in /api/info
+ARG GIT_COMMIT=""
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 GIT_COMMIT=$GIT_COMMIT
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"

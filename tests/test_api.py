@@ -526,3 +526,9 @@ def test_every_problem_type_leads_to_an_explanation() -> None:
         assert page.status_code == 200, error
         assert page.headers["Content-Type"].startswith("text/html")
     assert c.get("/problems/made-up").status_code == 404
+
+
+def test_info_says_which_commit_is_running() -> None:
+    assert client().get("/api/info").json()["commit"] is None
+    built = TestClient(create_app(Settings(commit="274cff9")))
+    assert built.get("/api/info").json()["commit"] == "274cff9"

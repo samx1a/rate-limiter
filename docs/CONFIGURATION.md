@@ -32,6 +32,7 @@ surprise default. A test checks every variable the code reads is in this table a
 | `RATELIMIT_HEADERS` | `legacy` | `legacy` (RateLimit-Limit/-Remaining/-Reset), `draft` (the newer structured `RateLimit` + `RateLimit-Policy`) or `both` |
 | `LOG_FORMAT` | `text` | `json` for one JSON object per line (outage events get `event` and `policy` fields) |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `GIT_COMMIT`, `VERCEL_GIT_COMMIT_SHA` | none | the commit being run, shown in `/api/info`; Vercel sets the second itself, the Dockerfile takes the first as a build argument |
 
 ## The ones that matter on a real deploy
 

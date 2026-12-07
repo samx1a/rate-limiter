@@ -163,12 +163,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - run: docker build -t rate-limiter .
+      - run: docker build --build-arg GIT_COMMIT="$GITHUB_SHA" -t rate-limiter .
       - name: Start it and hit the API
         run: |
           docker run -d --name app -p 8000:8000 rate-limiter
           for i in $(seq 1 30); do curl -fs localhost:8000/api/health && break; sleep 1; done
-          curl -fs localhost:8000/api/info
+          curl -fs localhost:8000/api/info | grep -q "\"commit\":\"$GITHUB_SHA\""
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-user-id: ci' localhost:8000/api/hello)" = 200
           docker exec app id -u | grep -qx 10001  # not running as root
       - if: failure()

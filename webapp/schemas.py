@@ -45,6 +45,10 @@ class Report(BaseModel):
 
 class Info(BaseModel):
     version: str
+    commit: str | None = Field(
+        description="The git commit this build came from, if the build said",
+        examples=["274cff9e1d0b3a6f8c2e5d7b9a1c3e5f7b9d1f3a"],
+    )
     backend: str
     algorithm: str
     limits: dict[str, str] = Field(examples=[{"ip": "60/1m", "user": "10/10s"}])

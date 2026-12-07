@@ -167,3 +167,10 @@ def test_a_bad_redis_url_fails_at_startup_without_printing_the_password(url: str
 def test_redis_url_schemes_that_work() -> None:
     for url in ("redis://h:6379/0", "rediss://default:pw@h:6380", "unix:///tmp/redis.sock"):
         assert Settings.from_env({"REDIS_URL": url}).redis_url == url
+
+
+def test_commit_comes_from_git_commit_or_vercel() -> None:
+    assert Settings.from_env({}).commit is None
+    assert Settings.from_env({"VERCEL_GIT_COMMIT_SHA": "abc"}).commit == "abc"
+    both = {"VERCEL_GIT_COMMIT_SHA": "abc", "GIT_COMMIT": "def"}
+    assert Settings.from_env(both).commit == "def"  # set by hand wins
