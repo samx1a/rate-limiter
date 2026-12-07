@@ -32,6 +32,7 @@ webapp/              FastAPI app, 429s + headers, the demo page
 loadtest/            load test tool, closed and open loop (results in docs/LOAD_TEST.md)
 bench/               micro-benchmarks for one limit check (docs/BENCHMARKS.md)
 examples/client.py   a client that backs off properly when it gets a 429
+scripts/             smoke test of the live site, release notes from the changelog
 tests/               unit, property-based, Python vs Lua fuzzing, multi-process
 docs/                API, configuration, architecture, choosing an algorithm, load tests, benchmarks
 PROMPT.md            the spec and checklist I wrote before starting

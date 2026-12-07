@@ -100,3 +100,37 @@ def test_the_reference_check_catches_a_broken_one(tmp_path: Path) -> None:
         "tests/test_nope.py",
         "tests/test_docs.py::test_that_does_not_exist",
     ]
+
+
+def readme_tree() -> list[str]:
+    """The paths in the README's "What's in here" block, built from the indentation."""
+    readme = (ROOT / "README.md").read_text()
+    block = readme.split("## What's in here", 1)[1].split("```")[1]
+    paths: list[str] = []
+    parents: list[tuple[int, str]] = []  # (indent, directory) for the current branch
+    for line in block.strip("\n").splitlines():
+        indent = len(line) - len(line.lstrip())
+        name = line.split()[0]
+        parents = [(i, d) for i, d in parents if i < indent]
+        path = "".join(d for _, d in parents) + name
+        paths.append(path)
+        if name.endswith("/"):
+            parents.append((indent, name))
+    return paths
+
+
+def test_every_path_in_the_readme_tree_exists() -> None:
+    paths = readme_tree()
+    assert "ratelimit/algorithms/token_bucket.py" in paths  # the parsing works
+    assert [p for p in paths if not (ROOT / p).exists()] == []
+
+
+def test_the_readme_tree_lists_every_top_level_code_directory() -> None:
+    listed = {p for p in readme_tree() if p.count("/") <= 1}
+    code_dirs = {
+        f"{d.name}/"
+        for d in ROOT.iterdir()
+        if d.is_dir() and not d.name.startswith(".") and any(d.glob("*.py"))
+    }
+    top = {p.split("/")[0] + "/" for p in listed}
+    assert code_dirs - top == set()
